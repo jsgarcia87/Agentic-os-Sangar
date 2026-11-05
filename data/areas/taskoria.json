@@ -1,0 +1,73 @@
+{
+  "areas": [
+    {
+      "id": "design",
+      "label": "Diseño e interfaz",
+      "icon": "🎨",
+      "paths": [
+        "public/img",
+        "src/assets",
+        "src/components",
+        "src/logo",
+        "standalone/img",
+        "src/admin/components"
+      ]
+    },
+    {
+      "id": "ux",
+      "label": "Usabilidad y flujos",
+      "icon": "🧭",
+      "paths": [
+        "src/components/dashboard",
+        "src/components/landing"
+      ]
+    },
+    {
+      "id": "code",
+      "label": "Lógica",
+      "icon": "💻",
+      "paths": [
+        "scripts",
+        "api/lib",
+        "src/context",
+        "src/hooks",
+        "src/scripts",
+        "src/utils",
+        "src/admin/hooks",
+        "standalone/api/lib"
+      ]
+    },
+    {
+      "id": "data",
+      "label": "Datos y API",
+      "icon": "🗄",
+      "paths": [
+        "api",
+        "public/models",
+        "src/data",
+        "standalone/api"
+      ]
+    },
+    {
+      "id": "content",
+      "label": "Contenido y docs",
+      "icon": "✍️",
+      "paths": [
+        "docs"
+      ]
+    },
+    {
+      "id": "config",
+      "label": "Configuración",
+      "icon": "⚙️",
+      "paths": [
+        "eslint.config.js",
+        "index.html",
+        "package.json",
+        "postcss.config.js",
+        "tailwind.config.js",
+        "vite.config.js"
+      ]
+    }
+  ]
+}

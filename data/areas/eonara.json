@@ -1,0 +1,68 @@
+{
+  "areas": [
+    {
+      "id": "design",
+      "label": "Diseño e interfaz",
+      "icon": "🎨",
+      "paths": [
+        "public/fonts",
+        "public/textures",
+        "src/components",
+        "src/styles",
+        "public/simulador-grrt/assets",
+        "src/engine/textures"
+      ]
+    },
+    {
+      "id": "ux",
+      "label": "Usabilidad y flujos",
+      "icon": "🧭",
+      "paths": [
+        "src/pages"
+      ]
+    },
+    {
+      "id": "code",
+      "label": "Lógica",
+      "icon": "💻",
+      "paths": [
+        "scripts",
+        "src/context",
+        "src/core",
+        "src/engine",
+        "src/services"
+      ]
+    },
+    {
+      "id": "data",
+      "label": "Datos y API",
+      "icon": "🗄",
+      "paths": [
+        "public/api",
+        "public/data",
+        "src/data"
+      ]
+    },
+    {
+      "id": "content",
+      "label": "Contenido y docs",
+      "icon": "✍️",
+      "paths": [
+        "doc",
+        "public/simulador-grrt/docs"
+      ]
+    },
+    {
+      "id": "config",
+      "label": "Configuración",
+      "icon": "⚙️",
+      "paths": [
+        "index.html",
+        "package.json",
+        "postcss.config.js",
+        "tailwind.config.js",
+        "vite.config.ts"
+      ]
+    }
+  ]
+}

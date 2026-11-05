@@ -1,0 +1,62 @@
+{
+  "areas": [
+    {
+      "id": "design",
+      "label": "Diseño e interfaz",
+      "icon": "🎨",
+      "paths": [
+        "Fonts",
+        "Graphics",
+        "react-app/public/Graphics",
+        "react-app/src/components"
+      ]
+    },
+    {
+      "id": "ux",
+      "label": "Usabilidad y flujos",
+      "icon": "🧭",
+      "paths": [
+        "react-app/src/screens"
+      ]
+    },
+    {
+      "id": "code",
+      "label": "Lógica",
+      "icon": "💻",
+      "paths": [
+        "react-app/src/context",
+        "react-app/src/hooks",
+        "react-app/src/utils"
+      ]
+    },
+    {
+      "id": "data",
+      "label": "Datos y API",
+      "icon": "🗄",
+      "paths": [
+        "Data",
+        "hb_api",
+        "react-app/public/Data",
+        "react-app/src/api",
+        "react-app/src/data"
+      ]
+    },
+    {
+      "id": "content",
+      "label": "Contenido y docs",
+      "icon": "✍️",
+      "paths": [
+        "docs"
+      ]
+    },
+    {
+      "id": "config",
+      "label": "Configuración",
+      "icon": "⚙️",
+      "paths": [
+        "release.sh",
+        "requirements.txt"
+      ]
+    }
+  ]
+}

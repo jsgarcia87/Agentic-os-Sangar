@@ -1,0 +1,58 @@
+{
+  "areas": [
+    {
+      "id": "design",
+      "label": "Diseño e interfaz",
+      "icon": "🎨",
+      "paths": [
+        "frontend/src/components"
+      ]
+    },
+    {
+      "id": "ux",
+      "label": "Usabilidad y flujos",
+      "icon": "🧭",
+      "paths": [
+        "data/templates",
+        "backend/src/routes"
+      ]
+    },
+    {
+      "id": "code",
+      "label": "Lógica",
+      "icon": "💻",
+      "paths": [
+        "scripts",
+        "backend/src/engine",
+        "backend/src/utils",
+        "frontend/src/lib"
+      ]
+    },
+    {
+      "id": "data",
+      "label": "Datos y API",
+      "icon": "🗄",
+      "paths": [
+        "backend",
+        "data"
+      ]
+    },
+    {
+      "id": "content",
+      "label": "Contenido y docs",
+      "icon": "✍️",
+      "paths": [
+        "docs"
+      ]
+    },
+    {
+      "id": "config",
+      "label": "Configuración",
+      "icon": "⚙️",
+      "paths": [
+        "docker-compose.yml",
+        "package.json"
+      ]
+    }
+  ]
+}

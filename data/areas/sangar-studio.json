@@ -1,0 +1,28 @@
+{
+  "areas": [
+    {
+      "id": "design",
+      "label": "Diseño e interfaz",
+      "icon": "🎨",
+      "paths": [
+        "css"
+      ]
+    },
+    {
+      "id": "code",
+      "label": "Lógica",
+      "icon": "💻",
+      "paths": [
+        "src"
+      ]
+    },
+    {
+      "id": "config",
+      "label": "Configuración",
+      "icon": "⚙️",
+      "paths": [
+        "index.html"
+      ]
+    }
+  ]
+}

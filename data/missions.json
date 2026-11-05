@@ -1,0 +1,96 @@
+{
+  "missions": [
+    {
+      "id": "183aab34-3c47-4f0c-8042-1fc688e92a35",
+      "agent": "taskoria",
+      "project": "taskoria",
+      "type": "inspect",
+      "model": "sonnet",
+      "notes": "recupera el informe anterior",
+      "status": "done",
+      "startedAt": "2026-09-25T20:53:58.880Z",
+      "costUsd": 0.1637442,
+      "sessionId": "d264f444-7ee0-4300-81de-f816cd880a33",
+      "finishedAt": "2026-09-25T20:54:39.368Z",
+      "report": "data/audits/2026-09-25-taskoria-inspect-taskoria-183aab.md"
+    },
+    {
+      "id": "8fd59332-9d9f-4589-a283-2c2f8232e4b5",
+      "kind": "work",
+      "type": "work",
+      "agent": "taskoria",
+      "project": "taskoria",
+      "model": "sonnet",
+      "steps": [
+        "Crear `previewReward()` en `gameUtils` y usarlo en `TaskList`, `Missions`, `Questbook` y `TaskForm`, con \"Hard\" mostrando ×3 en vez de ×2, para que lo que se ve coincida con lo que se recibe."
+      ],
+      "sourceMissionId": "f0d75039-664f-4e1e-b35d-c6f80fe214b6",
+      "repo": "/Users/sangar/Github/Taskoria",
+      "branch": "agentic-os/taskoria-8fd593",
+      "baseBranch": "main",
+      "baseCommit": "747f092e1bf71c82ff5a3cd0e9a919c3a3add067",
+      "worktree": "/Users/sangar/Github/Agentic-os-Sangar/.worktrees/8fd59332",
+      "status": "error",
+      "startedAt": "2026-09-25T20:13:15.054Z",
+      "costUsd": null,
+      "sessionId": null,
+      "finishedAt": "2026-09-25T20:43:15.651Z",
+      "error": "claude salió con código 143"
+    },
+    {
+      "id": "b5af18b2-c2da-46d0-83cf-4e6a67284df8",
+      "agent": "dev",
+      "project": "eonara",
+      "type": "ux",
+      "model": "sonnet",
+      "notes": "",
+      "status": "done",
+      "startedAt": "2026-09-25T20:00:54.248Z",
+      "costUsd": 0.6265762,
+      "sessionId": "60301a11-9cc2-4221-8189-f8210a594c16",
+      "finishedAt": "2026-09-25T20:03:58.008Z",
+      "report": "data/audits/2026-09-25-eonara-ux-dev-b5af18.md"
+    },
+    {
+      "id": "f0d75039-664f-4e1e-b35d-c6f80fe214b6",
+      "agent": "taskoria",
+      "project": "taskoria",
+      "type": "ux",
+      "model": "opus",
+      "notes": "",
+      "status": "done",
+      "startedAt": "2026-09-25T19:58:36.805Z",
+      "costUsd": 1.0274296,
+      "sessionId": "100f510e-70fc-4cda-8c33-13f236d1613c",
+      "finishedAt": "2026-09-25T20:00:23.747Z",
+      "report": "data/audits/2026-09-25-taskoria-ux-taskoria-f0d750.md"
+    },
+    {
+      "id": "d141ea5a-48a3-40d6-b958-8585471136c9",
+      "agent": "taskoria",
+      "project": "taskoria",
+      "type": "code",
+      "model": "sonnet",
+      "notes": "",
+      "status": "done",
+      "startedAt": "2026-09-25T15:42:32.938Z",
+      "costUsd": 0.7442695999999999,
+      "sessionId": "fa23cf16-6892-40e3-bc0a-7377638fdbd5",
+      "finishedAt": "2026-09-25T15:44:43.908Z",
+      "report": "data/audits/2026-09-25-taskoria-code-taskoria-d141ea.md"
+    },
+    {
+      "id": "263540fb-f66e-4517-abd3-5d0d116069ac",
+      "agent": "taskoria",
+      "project": "taskoria",
+      "type": "inspect",
+      "notes": "",
+      "status": "done",
+      "startedAt": "2026-09-25T11:27:18.124Z",
+      "costUsd": 0.8214033999999999,
+      "sessionId": "42192048-bbd8-4f48-8d54-930e96dd7a09",
+      "finishedAt": "2026-09-25T11:28:56.444Z",
+      "report": "data/audits/2026-09-25-taskoria-inspect-taskoria-263540.md"
+    }
+  ]
+}

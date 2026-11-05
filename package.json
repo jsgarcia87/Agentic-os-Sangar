@@ -1,0 +1,13 @@
+{
+  "name": "workflow-automation",
+  "private": true,
+  "workspaces": [
+    "frontend",
+    "backend"
+  ],
+  "scripts": {
+    "dev:backend": "npm run dev --workspace=backend",
+    "dev:frontend": "npm run dev --workspace=frontend",
+    "panel": "node scripts/panel.mjs"
+  }
+}

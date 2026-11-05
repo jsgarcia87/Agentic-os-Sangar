@@ -1,0 +1,40 @@
+@import 'reactflow/dist/style.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+.react-flow__background {
+  background-color: theme('colors.canvas');
+}
+
+.react-flow__edge-path {
+  stroke: theme('colors.line');
+  stroke-width: 2;
+}
+
+.react-flow__edge.selected .react-flow__edge-path {
+  stroke: theme('colors.trigger');
+}
+
+.react-flow__controls {
+  background: theme('colors.panel');
+  border: 1px solid theme('colors.line');
+  border-radius: 8px;
+  overflow: hidden;
+}
+.react-flow__controls button {
+  background: theme('colors.panel');
+  border-bottom: 1px solid theme('colors.line');
+  fill: theme('colors.ink-dim');
+}
+.react-flow__controls button:hover {
+  background: theme('colors.panel2');
+}

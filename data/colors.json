@@ -1,0 +1,49 @@
+{
+  "projects": {
+    "agentic-os": {
+      "chart": "#8A8F9C"
+    },
+    "taskoria": {
+      "building": "#E05A33",
+      "chart": "#DB552E"
+    },
+    "eonara": {
+      "building": "#6C9BFF",
+      "chart": "#4F7BDC"
+    },
+    "facturacion-sangar": {
+      "building": "#E8B355",
+      "chart": "#BB8821"
+    },
+    "workflow-engine": {
+      "building": "#4FD1AE",
+      "chart": "#16A384"
+    },
+    "sangar-studio": {
+      "building": "#9D7BEA",
+      "chart": "#8461CE"
+    },
+    "otros": {
+      "chart": "#686D7A"
+    },
+    "habitmon": {
+      "building": "#5DC657",
+      "chart": "#008300"
+    }
+  },
+  "chartOrder": [
+    "agentic-os",
+    "taskoria",
+    "eonara",
+    "facturacion-sangar",
+    "workflow-engine",
+    "sangar-studio",
+    "habitmon",
+    "otros"
+  ],
+  "agents": {
+    "dev": "#38BDF8",
+    "taskoria": "#A855F7",
+    "writer": "#EC4899"
+  }
+}

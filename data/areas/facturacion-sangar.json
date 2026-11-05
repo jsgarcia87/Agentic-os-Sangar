@@ -1,0 +1,49 @@
+{
+  "areas": [
+    {
+      "id": "design",
+      "label": "Diseño e interfaz",
+      "icon": "🎨",
+      "paths": [
+        "public/assets",
+        "src/Logo"
+      ]
+    },
+    {
+      "id": "ux",
+      "label": "Usabilidad y flujos",
+      "icon": "🧭",
+      "paths": [
+        "src/View",
+        "src/Action/Dashboard"
+      ]
+    },
+    {
+      "id": "code",
+      "label": "Lógica",
+      "icon": "💻",
+      "paths": [
+        "src/Action",
+        "src/Middleware",
+        "src/Service"
+      ]
+    },
+    {
+      "id": "data",
+      "label": "Datos y API",
+      "icon": "🗄",
+      "paths": [
+        "src/Repository"
+      ]
+    },
+    {
+      "id": "config",
+      "label": "Configuración",
+      "icon": "⚙️",
+      "paths": [
+        "build.sh",
+        "composer.json"
+      ]
+    }
+  ]
+}

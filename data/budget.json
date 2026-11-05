@@ -1,0 +1,7 @@
+{
+  "dailyTokens": null,
+  "weeklyTokens": null,
+  "warnAt": 0.8,
+  "blockMissions": true,
+  "blockSessions": false
+}
