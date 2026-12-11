@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Scene, { FLY_MS } from './scene/Scene.jsx';
 import { AuthError, api, downloadBackup, tokenStore } from './api.js';
-import { computeLayout, stopsOf } from './layout.js';
+import { agentTarget, computeLayout, stopsOf } from './layout.js';
 import { serverNow } from './clock.js';
 import { THEMES, loadTheme, saveTheme } from './themes.js';
 import {
@@ -16,6 +16,8 @@ import {
   MissionPanel,
   RoutinesPanel,
   ChatPanel,
+  AgentPanel,
+  StationPanel,
   Confirm,
   TokenPrompt,
   Toast,
@@ -64,6 +66,7 @@ export default function App() {
   const [missions, setMissions] = useState([]);
   const [routines, setRoutines] = useState([]);
   const [backups, setBackups] = useState(null);
+  const [agentsInfo, setAgentsInfo] = useState(null);
   const [chatMessages, setChatMessages] = useState([]);
   const [selection, setSelection] = useState(null); // {kind:'city'|'port'|'vault'|'mission'|'routines', id, house?}
   const [focus, setFocus] = useState({ kind: 'overview' }); // a dónde mira la cámara
@@ -88,6 +91,7 @@ export default function App() {
   const refreshMissions = useCallback(() => api.missions().then(setMissions).catch(() => {}), []);
   const refreshRoutines = useCallback(() => api.routines().then(setRoutines).catch(() => {}), []);
   const refreshBackups = useCallback(() => api.backups().then(setBackups).catch(() => {}), []);
+  const refreshAgents = useCallback(() => api.agents().then(setAgentsInfo).catch(() => {}), []);
 
   useEffect(() => {
     api.meta().then(setMeta).catch(() => {});
@@ -96,7 +100,9 @@ export default function App() {
     refreshMissions();
     refreshRoutines();
     refreshBackups();
+    refreshAgents();
     const timers = [
+      setInterval(refreshAgents, 4000),
       setInterval(refreshBackups, 15000),
       setInterval(refreshWorld, 5000),
       setInterval(refreshHistory, 5000),
@@ -105,7 +111,7 @@ export default function App() {
       setInterval(() => tick((x) => x + 1), 1000),
     ];
     return () => timers.forEach(clearInterval);
-  }, [refreshWorld, refreshHistory, refreshMissions, refreshRoutines, refreshBackups]);
+  }, [refreshWorld, refreshHistory, refreshMissions, refreshRoutines, refreshBackups, refreshAgents]);
 
   // Al terminar una copia de proyecto, la lista de copias se actualiza enseguida.
   const runningSnapshots = missions.filter((m) => m.type === 'snapshot' && m.status === 'running').length;
@@ -113,7 +119,20 @@ export default function App() {
     if (runningSnapshots === 0) refreshBackups();
   }, [runningSnapshots, refreshBackups]);
 
-  const layout = useMemo(() => computeLayout(world), [world]);
+  const osProjects = agentsInfo?.projects;
+  const layout = useMemo(() => computeLayout(world, osProjects ?? []), [world, osProjects]);
+  const agents = agentsInfo?.agents ?? [];
+
+  // Al elegir un agente, la cámara va adonde trabaja (o al puerto, si está en el hangar).
+  const goAgent = useCallback(
+    (id) => {
+      const a = agents.find((x) => x.id === id);
+      const t = a && agentTarget(a, layout);
+      setFocus(t ? { kind: t.kind, id: t.id } : { kind: 'port', id: 'port' });
+      setSelection({ kind: 'agent', id });
+    },
+    [agents, layout],
+  );
   const stops = useMemo(() => stopsOf(layout), [layout]);
 
   // Ir a una parada: la cámara vuela y se abre su panel.
@@ -255,13 +274,16 @@ export default function App() {
             onSelectPort={() => go({ kind: 'port', id: 'port' })}
             onSelectVault={() => go({ kind: 'vault', id: 'vault' })}
             onSelectMission={(m) => setSelection({ kind: 'mission', id: m.id })}
+            agents={agents}
+            onSelectAgent={goAgent}
+            onSelectStation={(id) => go({ kind: 'station', id })}
             onClear={() => setSelection(null)}
           />
         )}
       </div>
 
       <Masthead world={world} meta={meta} history={history} onOpenPort={() => go({ kind: 'port', id: 'port' })} onOpenCity={(id) => go({ kind: 'city', id })} />
-      {world && <Directory world={world} layout={layout} history={history} focus={focus} onGo={go} onOverview={overview} />}
+      {world && <Directory world={world} layout={layout} history={history} focus={focus} onGo={go} onOverview={overview} agents={agents} selectedAgent={selection?.kind === 'agent' ? selection.id : null} onAgent={goAgent} />}
 
       {selectedCity && (
         <CityPanel
@@ -301,6 +323,12 @@ export default function App() {
         />
       )}
       {selectedMission && <MissionPanel mission={selectedMission} onClose={() => setSelection(null)} onDownload={download} />}
+      {selection?.kind === 'agent' && agents.find((a) => a.id === selection.id) && (
+        <AgentPanel agent={agents.find((a) => a.id === selection.id)} index={agents.findIndex((a) => a.id === selection.id)} info={agentsInfo} layout={layout} onClose={() => setSelection(null)} onGo={go} />
+      )}
+      {selection?.kind === 'station' && layout.stationMap[selection.id] && (
+        <StationPanel station={layout.stationMap[selection.id]} agents={agents} onClose={() => setSelection(null)} onAgent={goAgent} />
+      )}
       {selection?.kind === 'chat' && <ChatPanel messages={chatMessages} setMessages={setChatMessages} cities={layout.cities} onClose={() => setSelection(null)} />}
       {selection?.kind === 'routines' && (
         <RoutinesPanel

@@ -7,6 +7,7 @@ import { MISSION_TYPES, getMission, listMissions, startMission } from './mission
 import { getHistory, startHistory } from './history.js';
 import { backupPath, listBackups, storageInfo } from './projectBackups.js';
 import { chat, llmStatus } from './chat.js';
+import { listAgents, receiveAgents } from './agents.js';
 import { createRoutine, deleteRoutine, listRoutines, runRoutineNow, startScheduler, updateRoutine } from './routines.js';
 
 const app = express();
@@ -67,6 +68,10 @@ app.post('/api/chat', async (req, res) => {
   }
   res.end();
 });
+
+// Agentes: el Agentic OS del Mac envía su estado; solo se muestra, así que no pide código.
+app.get('/api/agents', wrap(async (req, res) => res.json(await listAgents())));
+app.post('/api/agents', wrap(async (req, res) => res.json(await receiveAgents(req.body))));
 
 app.get('/api/routines', wrap(async (req, res) => res.json(await listRoutines())));
 app.post('/api/routines', guard, wrap(async (req, res) => res.status(201).json(await createRoutine(req.body))));

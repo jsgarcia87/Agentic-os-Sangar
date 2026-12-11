@@ -52,6 +52,7 @@ export const api = {
   deleteRoutine: (id) => call('DELETE', `/routines/${id}`),
   backups: () => call('GET', '/backups'),
   chatStatus: () => call('GET', '/chat/status'),
+  agents: () => call('GET', '/agents'),
 };
 
 // Descarga de una copia: lleva el código en la cabecera, así que se baja como blob y se guarda.

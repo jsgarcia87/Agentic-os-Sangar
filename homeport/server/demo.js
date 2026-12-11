@@ -64,6 +64,9 @@ export const demoDocker = {
           : [{ type: 'bind', source: `/opt/${c.city}/${c.name}`, destination: '/app' }],
         ports: c.port ? [c.port] : [],
         cpu: state === 'running' ? wave(i * 1.7, base, amp, period) : 0,
+        // Tráfico de ejemplo: las webs reciben y envían; las bases de datos, menos.
+        rxRate: state === 'running' && c.port ? wave(i * 2.3, 6000, 9000, period * 0.8) : state === 'running' ? wave(i, 800, 900, period) : 0,
+        txRate: state === 'running' && c.port ? wave(i * 1.1, 14000, 20000, period * 0.6) : state === 'running' ? wave(i, 400, 500, period) : 0,
         memMB: state === 'running' ? c.mem : 0,
       };
     });

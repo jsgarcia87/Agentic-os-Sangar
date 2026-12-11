@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { config } from '../config.js';
 import { getAreas } from './areas.js';
+import { relayAgents } from '../../../scripts/homeport-relay.mjs';
 
 // Misiones: el usuario manda un agente (OVNI) a un proyecto (edificio) desde la vista 3D.
 // El backend lanza Claude Code en modo headless (`claude -p --agent <agente>`) en SOLO
@@ -131,6 +132,7 @@ export async function setAgentStatus(agent, entry) {
   const state = await readJson(path, { agents: {} });
   state.agents[agent] = { ...entry, updatedAt: new Date().toISOString() };
   await writeFile(path, `${JSON.stringify(state, null, 2)}\n`);
+  relayAgents(state); // Homeport (servidor), si HOMEPORT_URL está en .env; no espera ni falla
 }
 
 // ---- Proyecto: rutas del repo según su ficha ---------------------------------------

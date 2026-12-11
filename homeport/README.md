@@ -70,6 +70,29 @@ Abre `http://<ip-de-CT100>:3100`. La primera orden pedirá el `HOMEPORT_TOKEN`; 
 
 Cuando te convenza, para Homepage y pon `HOMEPORT_PORT` al puerto que usaba (3000 por defecto).
 
+## Vida en el mapa
+
+- **Vehículos:** cada ciudad tiene una carretera hasta el puerto. Los vehículos son su tráfico de red
+  real (lo que miden las estadísticas de Docker): carril de entrada = datos que recibe, de salida =
+  datos que envía. Más bytes por segundo, más vehículos y más rápidos. Durante una copia, los
+  camiones van a la bóveda.
+- **Flujo interno:** mientras una ciudad trabaja, puntos de luz van y vienen entre su web y su base
+  de datos.
+- **OVNIs:** son los agentes del Agentic OS (dev, taskoria, writer). En reposo dan vueltas sobre la
+  torre del puerto. Cuando uno trabaja, vuela a la ciudad de su proyecto y la ilumina con un haz:
+  si revisa, las partículas suben; si edita, bajan. Los proyectos que no viven en el servidor
+  aparecen como estaciones al fondo del mapa.
+
+Para que los OVNIs se muevan, el Agentic OS del Mac tiene que enviar su estado. En el `.env` de la
+raíz del repo (en el Mac):
+
+```bash
+HOMEPORT_URL=http://192.168.0.79:3100
+```
+
+`scripts/agent-status.mjs` (hook) y el panel del OS lo envían a `POST /api/agents` cada vez que un
+agente empieza o termina. Es solo para mostrar: Homeport no ejecuta nada de lo que recibe.
+
 ## Copias de proyecto
 
 Cada ciudad es un proyecto. Su copia es un `.tar.gz` con:

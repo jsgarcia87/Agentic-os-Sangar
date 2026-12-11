@@ -47,7 +47,11 @@ export const config = {
   // Chat: modelo local con API compatible con OpenAI (llama.cpp server u Ollama). Vacío = solo respuestas de datos.
   llm: env.LLM_URL ? { url: env.LLM_URL.replace(/\/$/, ''), model: env.LLM_MODEL || 'qwen2.5-1.5b-instruct' } : null,
   // Fichas de proyecto del Agentic OS (data/projects/*.md), para que el chat sepa en qué punto está cada uno.
-  osDataDir: env.OS_DATA_DIR || join(root, '..', 'data'),
+  // Raíz del Agentic OS (montada en solo lectura): fichas en data/projects y agentes en .claude/agents.
+  osDir: env.OS_DIR || join(root, '..'),
+  get osDataDir() {
+    return env.OS_DATA_DIR || join(this.osDir, 'data');
+  },
 
   // Si se define, las órdenes (POST) exigen la cabecera X-Homeport-Token.
   token: env.HOMEPORT_TOKEN || null,

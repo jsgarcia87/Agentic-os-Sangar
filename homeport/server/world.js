@@ -42,6 +42,8 @@ function toHouse(c) {
     port: c.ports[0] ?? null,
     role: roleOf(c),
     mounts: c.mounts ?? [],
+    rxRate: Math.round(c.rxRate ?? 0),
+    txRate: Math.round(c.txRate ?? 0),
   };
 }
 
@@ -85,6 +87,8 @@ async function build() {
         busy: houses.some((h) => h.busy),
         cpu: Math.round(houses.reduce((s, h) => s + h.cpu, 0) * 10) / 10,
         memMB: houses.reduce((s, h) => s + h.memMB, 0),
+        rxRate: houses.reduce((s, h) => s + h.rxRate, 0),
+        txRate: houses.reduce((s, h) => s + h.txRate, 0),
       };
     })
     .sort((a, b) => a.id.localeCompare(b.id));

@@ -2,13 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 import { api, serviceUrl, streamChat } from '../api.js';
 import { serverNow } from '../clock.js';
 import { FLY_MS } from '../scene/Scene.jsx';
-import { THEMES, THEME_ORDER } from '../themes.js';
+import { THEMES, THEME_ORDER, agentColor } from '../themes.js';
+import { agentTarget } from '../layout.js';
 import { Chart, Spark, niceMax } from './Chart.jsx';
 import { clock, duration, gb, mb, pct, relative, uptime } from '../format.js';
 
 const TYPE_LABEL = { backup: 'Copia del servidor', snapshot: 'Copia de proyecto', search: 'Búsqueda en logs', restart: 'Reinicio', patrol: 'Patrulla', work: 'Actividad' };
 const CONDITION_TEXT = { ok: 'En orden', restarting: 'Arrancando', warn: 'Con problemas', down: 'Parada' };
 const v = (name) => `var(--${name})`;
+const rate = (b) => (b >= 1e6 ? `${(b / 1e6).toLocaleString('es-ES', { maximumFractionDigits: 1 })}\u00A0MB/s` : b >= 1e3 ? `${Math.round(b / 1e3)}\u00A0KB/s` : `${Math.round(b ?? 0)}\u00A0B/s`);
 
 function Dot({ color, pulse }) {
   return <span className={`dot${pulse ? ' dot--pulse' : ''}`} style={{ '--c': color }} aria-hidden="true" />;
@@ -76,7 +78,7 @@ export function Masthead({ world, meta, history, onOpenPort, onOpenCity }) {
 }
 
 // ── Directorio: lista de paradas para navegar ─────────────────────────────
-export function Directory({ world, layout, history, focus, onGo, onOverview }) {
+export function Directory({ world, layout, history, focus, onGo, onOverview, agents = [], selectedAgent, onAgent }) {
   const node = world?.node;
   const vault = layout.vault;
   const active = (kind, id) => focus?.kind === kind && (focus.id === id || kind !== 'city');
@@ -106,6 +108,22 @@ export function Directory({ world, layout, history, focus, onGo, onOverview }) {
           return item(c.id, 'city', c.id, c.name, pct(c.cpu), stateColor(c), serie, serie ? niceMax(serie) : 100);
         })}
       </ul>
+      {agents.length > 0 && (
+        <>
+          <p className="dir__group">Agentes</p>
+          <ul>
+            {agents.map((a, i) => (
+              <li key={a.id}>
+                <button className={`dir__item dir__item--agent${selectedAgent === a.id ? ' is-active' : ''}`} onClick={() => onAgent(a.id)}>
+                  <span className={`ufodot${a.status === 'working' ? ' is-working' : ''}`} style={{ '--c': agentColor(a.id, i) }} aria-hidden="true" />
+                  <span className="dir__name">{a.id}</span>
+                  <span className="dir__meta">{a.status === 'working' ? a.project ?? 'trabajando' : 'hangar'}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       <p className="dir__keys">
         <kbd>←</kbd> <kbd>→</kbd> recorrer · <kbd>Esc</kbd> volver
       </p>
@@ -232,6 +250,13 @@ export function FlightBoard({ missions, selectedId, onSelect }) {
             <Dot color={v(t)} /> {l}
           </span>
         ))}
+        <span className="board__legend-sep">vehículos:</span>
+        <span>
+          <Dot color="var(--car-in)" /> datos que entran
+        </span>
+        <span>
+          <Dot color="var(--car-out)" /> que salen
+        </span>
       </p>
     </section>
   );
@@ -499,6 +524,10 @@ export function CityPanel({ city, history, selectedHouse, nav, onClose, onSelect
     <Drawer eyebrow="Ciudad" title={city.name} onClose={onClose} accent={stateColor(city)} nav={nav}>
       <p className="drawer__lead">
         {status} · CPU {pct(city.cpu)} · {mb(city.memMB)}
+        <br />
+        <span className="net">
+          <span className="net__in">↓ {rate(city.rxRate)}</span> entra · <span className="net__out">↑ {rate(city.txRate)}</span> sale
+        </span>
       </p>
       <Section title="CPU de la ciudad" note="últimos 15 min">
         <Chart values={serie} times={history?.t} max={niceMax(serie)} height={64} />
@@ -792,6 +821,85 @@ export function RoutinesPanel({ routines, cities, vaultId, order, onChange, onCl
           Crear rutina
         </button>
       </form>
+    </Drawer>
+  );
+}
+
+// ── Agentes ────────────────────────────────────────────────────────────────
+export function AgentPanel({ agent, index, info, layout, onClose, onGo }) {
+  const now = serverNow();
+  const color = agentColor(agent.id, index);
+  const target = agentTarget(agent, layout);
+  const working = agent.status === 'working';
+  return (
+    <Drawer eyebrow="Agente · OVNI" title={agent.id} onClose={onClose} accent={color}>
+      <p className="drawer__lead">{agent.description || 'Agente del Agentic OS.'}</p>
+      <dl className="facts">
+        <div>
+          <dt>Estado</dt>
+          <dd>{working ? (agent.mode === 'work' ? 'Editando' : 'Revisando') : 'En el hangar'}</dd>
+        </div>
+        <div>
+          <dt>Proyecto</dt>
+          <dd>
+            {working && agent.project ? (
+              target ? (
+                <button className="link" onClick={() => onGo({ kind: target.kind, id: target.id })}>
+                  {agent.project}
+                </button>
+              ) : (
+                agent.project
+              )
+            ) : (
+              '—'
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt>Tarea</dt>
+          <dd>{working ? agent.task || 'sin descripción' : agent.lastTask ? `Última: ${agent.lastTask}` : '—'}</dd>
+        </div>
+        <div>
+          <dt>Desde</dt>
+          <dd>{agent.since ? relative(Date.parse(agent.since), now) : '—'}</dd>
+        </div>
+      </dl>
+      {working && (
+        <p className="hint" style={{ marginTop: 14 }}>
+          {agent.mode === 'work' ? 'Las partículas bajan por el haz: está escribiendo en el proyecto.' : 'Las partículas suben por el haz: está leyendo el proyecto.'}
+          {target?.kind === 'station' ? ' El proyecto no vive en este servidor; flota como estación al fondo del mapa.' : ''}
+        </p>
+      )}
+      {info && !info.connected && !info.demo && (
+        <p className="notice" style={{ marginTop: 14 }}>
+          El Agentic OS de tu Mac aún no envía el estado de los agentes. Añade <code>HOMEPORT_URL=http://192.168.0.79:3100</code> a su <code>.env</code> y los OVNIs
+          volarán aquí cuando trabajen.
+        </p>
+      )}
+    </Drawer>
+  );
+}
+
+export function StationPanel({ station, agents, onClose, onAgent }) {
+  const here = agents.filter((a) => a.status === 'working' && a.project === station.id);
+  return (
+    <Drawer eyebrow="Proyecto fuera del servidor" title={station.title} onClose={onClose} accent={v('patrol')}>
+      <p className="drawer__lead">No tiene servicios en este servidor. Flota al fondo del mapa para que los agentes que trabajan en él tengan adónde volar.</p>
+      <Section title="Agentes aquí">
+        {here.length ? (
+          <ul className="rows">
+            {here.map((a) => (
+              <li key={a.id} className="rows--click" onClick={() => onAgent(a.id)}>
+                <Dot color={v('work')} />
+                <span className="rows__name">{a.id}</span>
+                <span className="rows__meta">{a.mode === 'work' ? 'editando' : 'revisando'}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="hint">Ninguno ahora.</p>
+        )}
+      </Section>
     </Drawer>
   );
 }

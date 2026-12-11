@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { missionTarget, poseFor } from '../layout.js';
 import { conditionColor } from '../themes.js';
 import { serverNow } from '../clock.js';
+import { Stations, Traffic, Ufos } from './Life.jsx';
 
 // ── Fachadas ────────────────────────────────────────────────────────────────
 // Dos texturas compartidas: la máscara de ventanas (lo que brilla) y la fachada pintada (temas de día).
@@ -407,10 +408,11 @@ function CameraRig({ pose, poseKey }) {
   return null;
 }
 
-export default function Scene({ layout, theme, flights, node, selection, focus, onSelectCity, onSelectHouse, onSelectMission, onSelectPort, onSelectVault, onClear }) {
+export default function Scene({ layout, theme, flights, node, agents = [], selection, focus, onSelectCity, onSelectHouse, onSelectMission, onSelectPort, onSelectVault, onSelectAgent, onSelectStation, onClear }) {
   const s = theme.scene;
   const ring = layout.ring;
   const receiving = flights.some((f) => f.target.kind === 'vault' && f.status === 'running');
+  const copying = receiving || flights.some((f) => f.type === 'snapshot' && f.status === 'running');
 
   // En vertical (móvil) la cámara se aleja para que quepa el anillo entero a lo ancho.
   const aspect = typeof window === 'undefined' ? 1.6 : window.innerWidth / window.innerHeight;
@@ -468,6 +470,9 @@ export default function Scene({ layout, theme, flights, node, selection, focus, 
           onSelectHouse={(houseId) => onSelectHouse(city.id, houseId)}
         />
       ))}
+      <Traffic layout={layout} theme={theme} copying={copying} />
+      <Stations layout={layout} theme={theme} focusId={focus?.kind === 'station' ? focus.id : null} onSelect={onSelectStation} />
+      <Ufos agents={agents} layout={layout} theme={theme} selectedId={selection?.kind === 'agent' ? selection.id : null} onSelect={onSelectAgent} />
       {flights.map((m) => (
         <Ship key={m.id} mission={m} layout={layout} theme={theme} selected={sel('mission', m.id)} onSelect={() => onSelectMission(m)} />
       ))}

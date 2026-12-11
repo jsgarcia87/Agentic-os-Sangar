@@ -6,6 +6,7 @@
 import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { relayAgents } from './homeport-relay.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const STATUS_FILE = join(ROOT, 'data', 'agents-status.json');
@@ -45,7 +46,7 @@ function readStatus() {
   }
 }
 
-function main() {
+async function main() {
   const mode = process.argv[2];
   const input = JSON.parse(readFileSync(0, 'utf8') || '{}');
   const state = readStatus();
@@ -72,10 +73,11 @@ function main() {
   }
 
   writeFileSync(STATUS_FILE, `${JSON.stringify(state, null, 2)}\n`);
+  await relayAgents(state); // Homeport (servidor), si HOMEPORT_URL está en .env
 }
 
 try {
-  main();
+  await main();
 } catch {
   // silencio: un fallo aquí no debe afectar a la sesión
 }

@@ -52,6 +52,20 @@ function cpuPercent(s) {
   return sys > 0 && cpu > 0 ? (cpu / sys) * cpus * 100 : 0;
 }
 
+// Tráfico de red por contenedor: Docker da bytes acumulados; la tasa sale de comparar con la lectura anterior.
+const lastNet = new Map();
+function netRates(id, s) {
+  const nets = Object.values(s?.networks ?? {});
+  const rx = nets.reduce((a, n) => a + (n.rx_bytes ?? 0), 0);
+  const tx = nets.reduce((a, n) => a + (n.tx_bytes ?? 0), 0);
+  const now = Date.now();
+  const prev = lastNet.get(id);
+  lastNet.set(id, { rx, tx, t: now });
+  if (!prev || now - prev.t < 500 || rx < prev.rx || tx < prev.tx) return { rxRate: 0, txRate: 0 };
+  const dt = (now - prev.t) / 1000;
+  return { rxRate: (rx - prev.rx) / dt, txRate: (tx - prev.tx) / dt };
+}
+
 export const docker = {
   async containers() {
     const list = await json('GET', '/containers/json?all=1');
@@ -59,9 +73,11 @@ export const docker = {
       list.map(async (c) => {
         let cpu = 0;
         let memMB = 0;
+        let net = { rxRate: 0, txRate: 0 };
         if (c.State === 'running') {
           const s = await json('GET', `/containers/${c.Id}/stats?stream=false`).catch(() => null);
           if (s) {
+            net = netRates(c.Id, s);
             cpu = cpuPercent(s);
             const cache = s.memory_stats?.stats?.inactive_file ?? s.memory_stats?.stats?.cache ?? 0;
             memMB = ((s.memory_stats?.usage ?? 0) - cache) / 1048576;
@@ -79,6 +95,7 @@ export const docker = {
           ports: [...new Set((c.Ports ?? []).filter((p) => p.PublicPort && p.Type === 'tcp').map((p) => p.PublicPort))],
           cpu,
           memMB,
+          ...net,
         };
       }),
     );

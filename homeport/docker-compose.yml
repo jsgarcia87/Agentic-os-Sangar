@@ -10,7 +10,7 @@ services:
       TZ: Europe/Madrid
       BACKUP_DIR: /backups
       HOST_ROOT: /host
-      OS_DATA_DIR: /os-data
+      OS_DIR: /os
       LLM_URL: http://llm:8080/v1
       LLM_MODEL: qwen2.5-1.5b-instruct
     ports:
@@ -22,8 +22,8 @@ services:
       - /var/lib/docker/volumes:/host/var/lib/docker/volumes:ro
       # Destino de las copias: la carpeta del NAS montada en CT100 (ver README · Copias de proyecto).
       - ${BACKUP_HOST_DIR:-/mnt/homeport-backups}:/backups
-      # Fichas del Agentic OS, para que el chat sepa en qué punto está cada proyecto.
-      - ../data:/os-data:ro
+      # Repo del Agentic OS (solo lectura): fichas de proyecto para el chat y agentes para los OVNIs.
+      - ..:/os:ro
     extra_hosts:
       # La patrulla llega a los puertos publicados del propio CT100 por aquí.
       - "host.docker.internal:host-gateway"

@@ -23,6 +23,12 @@ export const THEMES = {
       building: '#FFFFFF',
       buildingDown: '#C4CAD1',
       facade: true, // ventanas pintadas en la fachada (de día no brillan)
+      road: '#DDE3EA',
+      carIn: '#2A8FC4',
+      carOut: '#E5674E',
+      carGlow: 0.15,
+      flow: '#2F6BE0',
+      station: '#E7ECF2',
       windowGlow: '#FF9F45',
       light: { ok: 0.0, busy: 0.75, warn: 0.5, restarting: 0.3, down: 0 },
       roof: '#D3D9E0',
@@ -49,6 +55,12 @@ export const THEMES = {
     hint: 'Atardecer: cielo violeta y ventanas encendidas',
     mission: { backup: '#8FB0FF', snapshot: '#8FB0FF', search: '#5FE0BE', restart: '#FFC566', patrol: '#C9B5FF', work: '#FFD3A0', alarm: '#FF7A7F' },
     scene: {
+      road: '#3A4170',
+      carIn: '#8FD6FF',
+      carOut: '#FFAE8A',
+      carGlow: 1.2,
+      flow: '#FFE3C8',
+      station: '#4A5280',
       fog: '#5A4C78',
       fogNear: 2.6,
       fogFar: 6,
@@ -88,6 +100,12 @@ export const THEMES = {
     hint: 'La versión original, algo más clara',
     mission: NIGHT_MISSIONS,
     scene: {
+      road: '#1F2533',
+      carIn: '#7FD1FF',
+      carOut: '#FF9F7A',
+      carGlow: 1.4,
+      flow: '#EFE6D2',
+      station: '#2A3240',
       fog: '#0B0E15',
       fogNear: 3,
       fogFar: 6,
@@ -122,6 +140,11 @@ export const THEMES = {
     },
   },
 };
+
+// Color de cada agente (sus luces y su haz). Taskoria y writer toman el de su proyecto en el Agentic OS.
+const AGENT_COLORS = { dev: '#3FB6E8', taskoria: '#E05A33', writer: '#9D7BEA' };
+const EXTRA = ['#5DC657', '#E8B355', '#EC4899', '#4FD1AE'];
+export const agentColor = (id, i = 0) => AGENT_COLORS[id] ?? EXTRA[i % EXTRA.length];
 
 export const THEME_ORDER = ['maqueta', 'crepusculo', 'noche'];
 const KEY = 'homeport.theme';
