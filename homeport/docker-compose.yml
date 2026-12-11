@@ -1,0 +1,46 @@
+# Homeport en CT100. Arranque: cp .env.example .env (y rellénalo) → docker compose up -d --build
+services:
+  homeport:
+    build: .
+    container_name: homeport
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DOCKER_HOST: tcp://socket-proxy:2375
+      TZ: Europe/Madrid
+    ports:
+      - "${HOMEPORT_PORT:-3100}:3100"
+    volumes:
+      - homeport-data:/data
+    extra_hosts:
+      # La patrulla llega a los puertos publicados del propio CT100 por aquí.
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      - socket-proxy
+    labels:
+      homeport.hide: "true"
+
+  # Homeport no toca el socket de Docker directamente: pasa por un proxy que solo abre la
+  # sección de contenedores (listar, stats, logs, reiniciar). Imágenes, volúmenes, redes y exec
+  # quedan cerrados. Ojo: POST=1 permite escrituras sobre contenedores, por eso conviene HOMEPORT_TOKEN.
+  socket-proxy:
+    image: tecnativa/docker-socket-proxy:latest
+    container_name: homeport-socket-proxy
+    restart: unless-stopped
+    environment:
+      CONTAINERS: 1
+      POST: 1
+      ALLOW_RESTARTS: 1
+      ALLOW_START: 0
+      ALLOW_STOP: 0
+      EXEC: 0
+      IMAGES: 0
+      NETWORKS: 0
+      VOLUMES: 0
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    labels:
+      homeport.hide: "true"
+
+volumes:
+  homeport-data:

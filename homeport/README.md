@@ -1,0 +1,94 @@
+# Homeport
+
+La página de inicio del servidor convertida en puerto espacial. Sustituye a Homepage en CT100.
+
+- **Ciudades**: cada proyecto de Docker Compose es una ciudad y cada contenedor una casa. Las ventanas
+  se encienden con la CPU; una baliza ámbar o roja avisa de un contenedor con problemas o parado.
+- **Puerto**: el nodo de Proxmox (`pve`), en el centro. De ahí salen todas las naves.
+- **Bóveda**: el almacenamiento de copias (`raspi-backups`), con un anillo que sube según se llena.
+- **Naves**: cada orden despega del puerto, vuela a su destino, trabaja con su haz y vuelve.
+  Cuando una ciudad supera el umbral de CPU, le llega una nave de actividad sola; cuando Proxmox
+  lanza una copia programada, también se ve volar.
+- **Tablón de salidas**: las últimas misiones con su estado. Clic para ver el detalle (log,
+  coincidencias de una búsqueda, resultado de la patrulla).
+
+| Orden | Color | Qué hace |
+|---|---|---|
+| Copia ahora | azul | `vzdump` de `BACKUP_VMIDS` en `BACKUP_STORAGE` (modo snapshot, zstd) |
+| Buscar | verde | Busca un texto en los logs de todas las ciudades o de una, en la última hora, día o semana |
+| Reiniciar | ámbar | Reinicia un contenedor o una ciudad entera (pide confirmación) |
+| Patrulla | lila | Llama a la web de cada servicio y apunta cuáles no responden |
+| Rutinas | — | Cualquiera de las anteriores a su hora: `cada 30m`, `cada 6h`, `diario 03:30`, `lunes 04:00` |
+
+## Probarlo sin servidor
+
+```bash
+cd homeport
+npm install
+npm run build
+npm start            # http://localhost:3100 · modo demo con datos de ejemplo
+```
+
+Para desarrollar con recarga: `npm run dev` (Vite en :5190 con proxy a la API en :3100).
+
+## Desplegar en CT100
+
+Supone Docker y Docker Compose dentro de CT100 (donde ya corren Homepage, Dozzle y Uptime Kuma).
+
+### 1. Token de Proxmox con lo mínimo
+
+En la shell del nodo `pve` (no en CT100):
+
+```bash
+pveum role add Homeport -privs "Sys.Audit VM.Audit VM.Backup Datastore.Audit Datastore.AllocateSpace"
+pveum user add homeport@pve --comment "Homeport"
+pveum aclmod / -user homeport@pve -role Homeport
+pveum user token add homeport@pve dashboard --privsep 0
+```
+
+El último comando enseña el secreto **una sola vez**: cópialo a `PVE_TOKEN_SECRET`.
+Con ese rol Homeport puede ver el estado y lanzar copias, pero no puede borrar, parar ni
+modificar máquinas.
+
+### 2. Subir y arrancar
+
+Copia la carpeta `homeport/` a CT100 (por ejemplo a `/opt/homeport`, por SFTP o con `git clone`) y:
+
+```bash
+cd /opt/homeport
+cp .env.example .env     # rellena PVE_TOKEN_SECRET y pon un HOMEPORT_TOKEN
+docker compose up -d --build
+```
+
+Abre `http://<ip-de-CT100>:3100`. La primera orden pedirá el `HOMEPORT_TOKEN`; queda guardado en ese navegador.
+
+### 3. Retirar Homepage
+
+Cuando te convenza, para Homepage y pon `HOMEPORT_PORT` al puerto que usaba (3000 por defecto).
+
+## Etiquetas
+
+Homeport lee las etiquetas de Homepage, así que lo que ya tengas etiquetado se respeta.
+
+| Etiqueta | Para qué |
+|---|---|
+| `homeport.city` · `homepage.group` | Ciudad (si no, el proyecto de Compose o el nombre del contenedor) |
+| `homeport.name` · `homepage.name` | Nombre de la casa |
+| `homeport.url` · `homepage.href` | Enlace de «Abrir» y destino de la patrulla (si no, el primer puerto publicado) |
+| `homeport.hide: "true"` | No aparece en el mapa |
+
+## Qué guarda
+
+En el volumen `homeport-data`: `missions.json` (últimas 60 misiones) y `routines.json`.
+Las rutinas de ejemplo (patrulla horaria, búsqueda de errores a las 08:00 y copia del domingo)
+vienen apagadas; se encienden desde el panel. Si ya tienes una copia programada en Proxmox,
+no enciendas la del domingo: la de Proxmox ya se ve volar sola.
+
+## Estructura
+
+```
+server/   API (Express) · docker.js y proxmox.js hablan con cada API · missions.js corre las órdenes
+          · routines.js las programa · demo.js simula todo sin servidor
+web/      React + react-three-fiber · scene/Scene.jsx dibuja el mapa · ui/Panels.jsx la torre,
+          el tablón y los paneles
+```
