@@ -199,14 +199,31 @@ function phaseOf(m, now) {
   return m.status === 'failed' ? ['fallida', 'alarm'] : ['completada', 'ok'];
 }
 
+// Reloj grande del tablón, como en una terminal de aeropuerto: horas y minutos en grande, segundos aparte.
+function BigClock({ now }) {
+  const d = new Date(now);
+  const hm = d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+  const ss = String(d.getSeconds()).padStart(2, '0');
+  const date = d.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  return (
+    <div className="clock">
+      <time className="clock__time" dateTime={d.toISOString()}>
+        {hm}
+        <span className="clock__sec">{ss}</span>
+      </time>
+      <span className="clock__date">{date.charAt(0).toUpperCase() + date.slice(1)}</span>
+    </div>
+  );
+}
+
 export function FlightBoard({ missions, selectedId, onSelect }) {
   const now = serverNow();
   const rows = missions.slice(0, 5);
   return (
     <section className="board" aria-label="Salidas">
+      <BigClock now={now} />
       <header className="board__head">
         <h2>Salidas</h2>
-        <time>{new Date(now).toLocaleTimeString('es-ES')}</time>
       </header>
       {rows.length === 0 ? (
         <p className="board__empty">Pista despejada. Lanza una orden desde la torre.</p>
