@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { config } from './config.js';
 import { getWorld } from './world.js';
 import { MISSION_TYPES, getMission, listMissions, startMission } from './missions.js';
+import { getHistory, startHistory } from './history.js';
 import { createRoutine, deleteRoutine, listRoutines, runRoutineNow, startScheduler, updateRoutine } from './routines.js';
 
 const app = express();
@@ -23,7 +24,8 @@ function guard(req, res, next) {
 app.get('/api/health', (req, res) => res.json({ ok: true }));
 app.get('/api/meta', (req, res) => res.json({ demo: config.demo, tokenRequired: Boolean(config.token), missionTypes: MISSION_TYPES, busyCpu: config.busyCpu }));
 
-app.get('/api/world', wrap(async (req, res) => res.json(await getWorld())));
+app.get('/api/world', wrap(async (req, res) => res.json(await getWorld({ maxAgeMs: 6000 }))));
+app.get('/api/history', (req, res) => res.json(getHistory()));
 
 // Misiones: lista ligera (sin log ni resultados largos) y detalle completo por id.
 app.get(
@@ -55,6 +57,7 @@ if (existsSync(config.webDist)) {
 }
 
 startScheduler();
+startHistory();
 app.listen(config.port, () => {
   console.log(`Homeport en http://0.0.0.0:${config.port}${config.demo ? ' · MODO DEMO (datos de ejemplo)' : ''}`);
 });

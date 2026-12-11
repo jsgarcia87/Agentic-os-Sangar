@@ -41,6 +41,7 @@ async function call(method, path, body) {
 export const api = {
   meta: () => call('GET', '/meta'),
   world: () => call('GET', '/world'),
+  history: () => call('GET', '/history'),
   missions: () => call('GET', '/missions'),
   mission: (id) => call('GET', `/missions/${id}`),
   launch: (type, target, params) => call('POST', '/missions', { type, target, params }),

@@ -1,30 +1,5 @@
 // Geometría del mapa: el puerto en el centro, ciudades en anillo y la bóveda como un hueco más del anillo.
 
-export const PALETTE = {
-  void: '#07090D',
-  ground: '#0E1219',
-  hull: '#232A36',
-  signal: '#EFE6D2',
-  dim: '#8A8F9C',
-  faint: '#4A505E',
-  backup: '#6C9BFF',
-  search: '#4FD1AE',
-  restart: '#E8B355',
-  patrol: '#B9A3FF',
-  work: '#F2C98B',
-  alarm: '#E8656B',
-};
-
-export const MISSION_COLOR = {
-  backup: PALETTE.backup,
-  search: PALETTE.search,
-  restart: PALETTE.restart,
-  patrol: PALETTE.patrol,
-  work: PALETTE.work,
-};
-
-export const CONDITION_COLOR = { ok: '#3A4253', restarting: PALETTE.restart, warn: PALETTE.restart, down: PALETTE.alarm };
-
 const HOUSE_GAP = 1.05;
 
 function houseHeight(memMB, state) {
@@ -52,12 +27,11 @@ export function computeLayout(world) {
     const houses = city.houses.map((h, k) => {
       const col = k % cols;
       const row = Math.floor(k / cols);
-      const h3 = houseHeight(h.memMB, h.state);
       return {
         ...h,
         city: city.id,
         position: [center[0] + (col - (cols - 1) / 2) * HOUSE_GAP, 0, center[2] + (row - (rows - 1) / 2) * HOUSE_GAP],
-        height: h3,
+        height: houseHeight(h.memMB, h.state),
       };
     });
     const radius = Math.max(1.5, (Math.max(cols, rows) * HOUSE_GAP) / 2 + 0.75);
@@ -67,11 +41,56 @@ export function computeLayout(world) {
   return {
     ring,
     port: [0, 0, 0],
-    vault: { ...(world?.vault ?? {}), position: at(0) },
+    vault: { ...(world?.vault ?? {}), position: at(0), radius: 1.7 },
     cities: placed,
     cityMap: Object.fromEntries(placed.map((c) => [c.id, c])),
     houseMap: Object.fromEntries(placed.flatMap((c) => c.houses.map((h) => [h.id, h]))),
   };
+}
+
+// Paradas para navegar con flechas o con el directorio: puerto, bóveda y ciudades.
+export function stopsOf(layout) {
+  return [{ kind: 'port', id: 'port' }, { kind: 'vault', id: 'vault' }, ...layout.cities.map((c) => ({ kind: 'city', id: c.id }))];
+}
+
+// Encuadre de cámara para cada parada. `shift` desplaza el objetivo a la derecha de la cámara
+// para que el edificio quede a la izquierda del panel lateral.
+export function poseFor(stop, layout, { far = 1, shift = 0 } = {}) {
+  const ring = layout.ring;
+  if (!stop || stop.kind === 'overview') {
+    // Desplazado a la izquierda para que el anillo quede a la derecha del directorio.
+    const focus = [far > 1 ? 0 : -ring * 0.14, 0, ring * 0.14];
+    return { target: focus, position: [focus[0] + ring * 0.15 * far, ring * 1.85 * far, focus[2] + ring * 2.15 * far] };
+  }
+  let center;
+  let radius;
+  if (stop.kind === 'port') {
+    center = [0, 0, 0];
+    radius = 2.3;
+  } else if (stop.kind === 'vault') {
+    center = layout.vault.position;
+    radius = 1.7;
+  } else {
+    const c = layout.cityMap[stop.id];
+    if (!c) return poseFor(null, layout, { far, shift });
+    center = c.center;
+    radius = c.radius;
+  }
+  // La cámara mira desde fuera del anillo hacia el puerto: así se ven llegar las naves.
+  let dx = center[0];
+  let dz = center[2];
+  const len = Math.hypot(dx, dz);
+  if (len < 0.01) {
+    dx = 0.25;
+    dz = 1;
+  } else {
+    dx /= len;
+    dz /= len;
+  }
+  const dist = (9 + radius * 3) * far;
+  const right = [dz, 0, -dx];
+  const target = [center[0] + right[0] * shift, 0.7, center[2] + right[2] * shift];
+  return { target, position: [target[0] + dx * dist * 0.8, dist * 0.72, target[2] + dz * dist * 0.8] };
 }
 
 // Punto sobre el que trabaja una nave: bóveda, ciudad (la que está visitando ahora) o casa concreta.

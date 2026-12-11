@@ -21,6 +21,14 @@ const CONTAINERS = [
   { name: 'eonara-staging', city: 'eonara', image: 'node:20-alpine', mem: 0, state: 'exited', status: 'Exited (0) 2 days ago' },
 ];
 
+// Núcleos del servidor en demo: cuatro ondas distintas, una por núcleo.
+export const smoothWave = (t, seed, base, amp, period) =>
+  Math.max(0, Math.min(100, base + amp * Math.sin(t / period + seed) + amp * 0.35 * Math.sin(t / (period * 0.37) + seed * 2)));
+
+export function demoCores(t) {
+  return [0, 1, 2, 3].map((i) => Math.round(smoothWave(t / 1000, i * 1.9, [14, 9, 22, 6][i], [10, 7, 16, 5][i], 40 + i * 9) * 10) / 10);
+}
+
 const restarting = new Map(); // nombre → hasta cuándo
 
 const LOG_SNIPPETS = [
@@ -81,7 +89,8 @@ const tasks = new Map(); // upid → { endsAt }
 
 export const demoProxmox = {
   async nodeStatus() {
-    return { name: 'pve', cpu: wave(0, 6, 5, 30), memUsed: 5.1e9, memTotal: 16e9, uptime: 4 * 86400 + 80000, online: true };
+    const cores = demoCores(Date.now());
+    return { name: 'pve', cpu: cores.reduce((a, b) => a + b, 0) / cores.length, memUsed: 5.1e9, memTotal: 16e9, uptime: 4 * 86400 + 80000, online: true };
   },
   async guests() {
     return [{ vmid: '100', name: 'CT100', type: 'lxc', status: 'running', cpu: wave(1, 4, 3, 25), memUsed: 4.6e9, memTotal: 8e9 }];
