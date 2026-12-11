@@ -70,9 +70,12 @@ function House({ house, theme, selected, onSelect }) {
   });
 
   const [x, , z] = house.position;
-  const h = house.height;
-  const roofed = h < 1.15;
+  // Forma según la función: datos = silo, web = torre con antena, el resto = casa con tejado.
+  const role = house.role ?? (house.height < 1.15 ? 'tool' : 'web');
+  const h = role === 'tool' ? Math.min(house.height, 0.95) : house.height;
+  const roofed = role === 'tool';
   const glow = mood === 'warn' || mood === 'restarting' ? theme.mission.restart : s.windowGlow;
+  const top = role === 'data' ? h + 0.16 : roofed ? h + 0.42 : h + 0.48;
 
   return (
     <group position={[x, 0, z]}>
@@ -85,7 +88,7 @@ function House({ house, theme, selected, onSelect }) {
         onPointerOver={(e) => (e.stopPropagation(), setHover(true), (document.body.style.cursor = 'pointer'))}
         onPointerOut={() => (setHover(false), (document.body.style.cursor = ''))}
       >
-        <boxGeometry args={[0.7, h, 0.7]} />
+        {role === 'data' ? <cylinderGeometry args={[0.34, 0.36, h, 24]} /> : <boxGeometry args={[role === 'tool' ? 0.62 : 0.7, h, role === 'tool' ? 0.62 : 0.7]} />}
         <meshStandardMaterial
           color={house.condition === 'down' ? s.buildingDown : s.building}
           map={s.facade && house.condition !== 'down' ? facade : null}
@@ -96,19 +99,26 @@ function House({ house, theme, selected, onSelect }) {
           emissiveIntensity={s.light[mood]}
         />
       </mesh>
-      {roofed ? (
+      {role === 'data' && (
+        <mesh castShadow position={[0, h, 0]}>
+          <sphereGeometry args={[0.34, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2]} />
+          <meshStandardMaterial color={s.roof} roughness={0.7} />
+        </mesh>
+      )}
+      {roofed && (
         <mesh castShadow position={[0, h + 0.17, 0]} rotation={[0, Math.PI / 4, 0]}>
-          <coneGeometry args={[0.53, 0.34, 4]} />
+          <coneGeometry args={[0.5, 0.34, 4]} />
           <meshStandardMaterial color={s.roof} roughness={0.9} />
         </mesh>
-      ) : (
+      )}
+      {role === 'web' && (
         <mesh position={[0, h + 0.22, 0]}>
           <cylinderGeometry args={[0.014, 0.014, 0.44, 4]} />
           <meshBasicMaterial color={s.orbit} />
         </mesh>
       )}
       {mood !== 'ok' && (
-        <mesh ref={beacon} position={[0, h + (roofed ? 0.42 : 0.48), 0]}>
+        <mesh ref={beacon} position={[0, top, 0]}>
           <sphereGeometry args={[0.075, 12, 12]} />
           <meshBasicMaterial color={conditionColor(theme, house.condition, house.busy)} transparent />
         </mesh>

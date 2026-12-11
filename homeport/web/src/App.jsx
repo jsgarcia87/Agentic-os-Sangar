@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Scene, { FLY_MS } from './scene/Scene.jsx';
-import { AuthError, api, tokenStore } from './api.js';
+import { AuthError, api, downloadBackup, tokenStore } from './api.js';
 import { computeLayout, stopsOf } from './layout.js';
 import { serverNow } from './clock.js';
 import { THEMES, loadTheme, saveTheme } from './themes.js';
@@ -15,6 +15,7 @@ import {
   VaultPanel,
   MissionPanel,
   RoutinesPanel,
+  ChatPanel,
   Confirm,
   TokenPrompt,
   Toast,
@@ -62,6 +63,8 @@ export default function App() {
   const [history, setHistory] = useState(null);
   const [missions, setMissions] = useState([]);
   const [routines, setRoutines] = useState([]);
+  const [backups, setBackups] = useState(null);
+  const [chatMessages, setChatMessages] = useState([]);
   const [selection, setSelection] = useState(null); // {kind:'city'|'port'|'vault'|'mission'|'routines', id, house?}
   const [focus, setFocus] = useState({ kind: 'overview' }); // a dónde mira la cámara
   const [themeId, setThemeId] = useState(loadTheme);
@@ -84,6 +87,7 @@ export default function App() {
   const refreshHistory = useCallback(() => api.history().then(setHistory).catch(() => {}), []);
   const refreshMissions = useCallback(() => api.missions().then(setMissions).catch(() => {}), []);
   const refreshRoutines = useCallback(() => api.routines().then(setRoutines).catch(() => {}), []);
+  const refreshBackups = useCallback(() => api.backups().then(setBackups).catch(() => {}), []);
 
   useEffect(() => {
     api.meta().then(setMeta).catch(() => {});
@@ -91,7 +95,9 @@ export default function App() {
     refreshHistory();
     refreshMissions();
     refreshRoutines();
+    refreshBackups();
     const timers = [
+      setInterval(refreshBackups, 15000),
       setInterval(refreshWorld, 5000),
       setInterval(refreshHistory, 5000),
       setInterval(refreshMissions, 2000),
@@ -99,7 +105,13 @@ export default function App() {
       setInterval(() => tick((x) => x + 1), 1000),
     ];
     return () => timers.forEach(clearInterval);
-  }, [refreshWorld, refreshHistory, refreshMissions, refreshRoutines]);
+  }, [refreshWorld, refreshHistory, refreshMissions, refreshRoutines, refreshBackups]);
+
+  // Al terminar una copia de proyecto, la lista de copias se actualiza enseguida.
+  const runningSnapshots = missions.filter((m) => m.type === 'snapshot' && m.status === 'running').length;
+  useEffect(() => {
+    if (runningSnapshots === 0) refreshBackups();
+  }, [runningSnapshots, refreshBackups]);
 
   const layout = useMemo(() => computeLayout(world), [world]);
   const stops = useMemo(() => stopsOf(layout), [layout]);
@@ -201,6 +213,23 @@ export default function App() {
       run: () => launch('restart', target),
     });
 
+  const backupProject = (target) => launch('snapshot', target, { keep: routines.find((r) => r.type === 'snapshot' && r.target === target)?.params?.keep });
+
+  // Programar la copia de un proyecto (o de todos con '*'): crea, cambia o apaga su rutina.
+  const scheduleProject = (target, schedule, keep) => {
+    const existing = routines.find((r) => r.type === 'snapshot' && r.target === target);
+    const label = target === '*' ? 'todos los proyectos' : target;
+    if (!schedule) {
+      if (existing?.enabled) order(() => api.updateRoutine(existing.id, { enabled: false }), () => (notify(`Copia de ${label} sin programar`), refreshRoutines()));
+      return;
+    }
+    const done = () => (notify(`Copia de ${label} programada: ${schedule}, se guardan ${keep}`), refreshRoutines());
+    if (existing) order(() => api.updateRoutine(existing.id, { schedule, enabled: true, params: { keep } }), done);
+    else order(() => api.createRoutine({ name: `Copia de ${label}`, type: 'snapshot', target, params: { keep }, schedule }), done);
+  };
+
+  const download = (b) => order(() => downloadBackup(b.project, b.file), () => notify(`Descargando ${b.file}`));
+
   const searchHere = (cityId) => {
     setSearchScope(cityId);
     searchInput.current?.focus();
@@ -231,7 +260,7 @@ export default function App() {
         )}
       </div>
 
-      <Masthead world={world} meta={meta} history={history} onOpenPort={() => go({ kind: 'port', id: 'port' })} />
+      <Masthead world={world} meta={meta} history={history} onOpenPort={() => go({ kind: 'port', id: 'port' })} onOpenCity={(id) => go({ kind: 'city', id })} />
       {world && <Directory world={world} layout={layout} history={history} focus={focus} onGo={go} onOverview={overview} />}
 
       {selectedCity && (
@@ -245,6 +274,12 @@ export default function App() {
           onRestart={askRestart}
           onSearch={() => searchHere(selectedCity.id)}
           onPatrol={() => launch('patrol', selectedCity.id)}
+          backups={backups}
+          routines={routines}
+          missions={missions}
+          onBackup={() => backupProject(selectedCity.id)}
+          onSchedule={(sch, keep) => scheduleProject(selectedCity.id, sch, keep)}
+          onDownload={download}
         />
       )}
       {selection?.kind === 'port' && <PortPanel world={world} history={history} nav={nav} onClose={() => setSelection(null)} />}
@@ -252,13 +287,21 @@ export default function App() {
         <VaultPanel
           vault={layout.vault}
           missions={missions}
+          backups={backups}
+          routines={routines}
+          cities={layout.cities}
           nav={nav}
           onClose={() => setSelection(null)}
-          onBackup={askBackup}
+          onServerBackup={askBackup}
+          onProjectBackup={backupProject}
+          onSchedule={scheduleProject}
+          onGoCity={(id) => go({ kind: 'city', id })}
           onSelectMission={(m) => setSelection({ kind: 'mission', id: m.id })}
+          onDownload={download}
         />
       )}
-      {selectedMission && <MissionPanel mission={selectedMission} onClose={() => setSelection(null)} />}
+      {selectedMission && <MissionPanel mission={selectedMission} onClose={() => setSelection(null)} onDownload={download} />}
+      {selection?.kind === 'chat' && <ChatPanel messages={chatMessages} setMessages={setChatMessages} cities={layout.cities} onClose={() => setSelection(null)} />}
       {selection?.kind === 'routines' && (
         <RoutinesPanel
           routines={routines}
@@ -276,7 +319,9 @@ export default function App() {
         searchScope={searchScope}
         setSearchScope={setSearchScope}
         searchInput={searchInput}
-        onBackup={askBackup}
+        onCopies={() => go({ kind: 'vault', id: 'vault' })}
+        onChat={() => setSelection(selection?.kind === 'chat' ? null : { kind: 'chat' })}
+        chatOpen={selection?.kind === 'chat'}
         onSearch={(term, hours) => launch('search', searchScope, { term, hours })}
         onPatrol={() => launch('patrol', '*')}
         onRoutines={() => setSelection(selection?.kind === 'routines' ? null : { kind: 'routines' })}

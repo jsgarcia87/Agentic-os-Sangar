@@ -5,6 +5,8 @@ import { config } from './config.js';
 import { getWorld } from './world.js';
 import { MISSION_TYPES, getMission, listMissions, startMission } from './missions.js';
 import { getHistory, startHistory } from './history.js';
+import { backupPath, listBackups, storageInfo } from './projectBackups.js';
+import { chat, llmStatus } from './chat.js';
 import { createRoutine, deleteRoutine, listRoutines, runRoutineNow, startScheduler, updateRoutine } from './routines.js';
 
 const app = express();
@@ -44,6 +46,27 @@ app.get(
   }),
 );
 app.post('/api/missions', guard, wrap(async (req, res) => res.status(201).json(await startMission({ ...req.body, source: 'manual' }))));
+
+// Copias de proyectos: listado y descarga (la descarga lleva bases de datos: exige el código si lo hay).
+app.get('/api/backups', wrap(async (req, res) => res.json({ ...(await storageInfo()), keepDefault: config.keepDefault, backups: await listBackups() })));
+app.get('/api/backups/:project/:file', guard, (req, res) => {
+  const path = backupPath(req.params.project, req.params.file);
+  if (!path) return res.status(400).json({ error: 'Nombre de copia no válido' });
+  res.download(path, req.params.file, (e) => e && !res.headersSent && res.status(404).json({ error: 'Esa copia ya no existe' }));
+});
+
+// Chat local: respuesta en NDJSON por trozos ({type:'meta'|'delta'|'done'|'error'}).
+app.get('/api/chat/status', wrap(async (req, res) => res.json(await llmStatus())));
+app.post('/api/chat', async (req, res) => {
+  res.set({ 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no' });
+  const send = (obj) => res.write(`${JSON.stringify(obj)}\n`);
+  try {
+    await chat(req.body?.messages ?? [], send, { history: getHistory });
+  } catch (e) {
+    send({ type: 'error', text: e.message });
+  }
+  res.end();
+});
 
 app.get('/api/routines', wrap(async (req, res) => res.json(await listRoutines())));
 app.post('/api/routines', guard, wrap(async (req, res) => res.status(201).json(await createRoutine(req.body))));

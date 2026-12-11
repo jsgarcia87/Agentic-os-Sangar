@@ -8,9 +8,11 @@ function target() {
   return { host: url.hostname, port: url.port || 2375 };
 }
 
-function request(method, path, { timeout = 15000 } = {}) {
+function request(method, path, { timeout = 15000, body } = {}) {
   return new Promise((resolve, reject) => {
-    const req = http.request({ ...target(), method, path: `/v1.41${path}`, timeout }, (res) => {
+    const payload = body ? JSON.stringify(body) : null;
+    const headers = payload ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) } : {};
+    const req = http.request({ ...target(), method, path: `/v1.41${path}`, timeout, headers }, (res) => {
       const chunks = [];
       res.on('data', (c) => chunks.push(c));
       res.on('end', () => {
@@ -21,7 +23,7 @@ function request(method, path, { timeout = 15000 } = {}) {
     });
     req.on('timeout', () => req.destroy(new Error('Docker no responde')));
     req.on('error', reject);
-    req.end();
+    req.end(payload ?? undefined);
   });
 }
 
@@ -73,6 +75,7 @@ export const docker = {
           status: c.Status, // "Up 4 days (healthy)"
           health: /\((healthy|unhealthy|health: starting)\)/.exec(c.Status)?.[1]?.replace('health: ', '') ?? null,
           labels: c.Labels ?? {},
+          mounts: (c.Mounts ?? []).map((m) => ({ type: m.Type, source: m.Source, destination: m.Destination })),
           ports: [...new Set((c.Ports ?? []).filter((p) => p.PublicPort && p.Type === 'tcp').map((p) => p.PublicPort))],
           cpu,
           memMB,
@@ -89,5 +92,45 @@ export const docker = {
 
   async restart(id) {
     await request('POST', `/containers/${id}/restart?t=10`, { timeout: 60000 });
+  },
+
+  // Ejecuta un comando dentro de un contenedor y vuelca su salida estándar en `out` (un stream de escritura).
+  // Se usa para los volcados de bases de datos: el comando lee la contraseña del entorno del propio
+  // contenedor, así que Homeport nunca la ve. Requiere EXEC=1 en el docker-socket-proxy.
+  async exec(id, cmd, out, { timeout = 30 * 60000 } = {}) {
+    const created = await json('POST', `/containers/${id}/exec`, { body: { AttachStdout: true, AttachStderr: true, Tty: false, Cmd: cmd } });
+    const stderr = await new Promise((resolve, reject) => {
+      const payload = JSON.stringify({ Detach: false, Tty: false });
+      const req = http.request(
+        { ...target(), method: 'POST', path: `/v1.41/exec/${created.Id}/start`, timeout, headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) } },
+        (res) => {
+          if (res.statusCode >= 400) return reject(new Error(`Docker ${res.statusCode} al ejecutar`));
+          let buf = Buffer.alloc(0);
+          let err = '';
+          res.on('data', (chunk) => {
+            buf = Buffer.concat([buf, chunk]);
+            while (buf.length >= 8) {
+              const size = buf.readUInt32BE(4);
+              if (buf.length < 8 + size) break;
+              const frame = buf.subarray(8, 8 + size);
+              if (buf[0] === 1) {
+                if (!out.write(frame)) {
+                  res.pause();
+                  out.once('drain', () => res.resume());
+                }
+              } else if (err.length < 4000) err += frame.toString('utf8');
+              buf = buf.subarray(8 + size);
+            }
+          });
+          res.on('end', () => resolve(err));
+          res.on('error', reject);
+        },
+      );
+      req.on('timeout', () => req.destroy(new Error('El comando tarda demasiado')));
+      req.on('error', reject);
+      req.end(payload);
+    });
+    const info = await json('GET', `/exec/${created.Id}/json`);
+    return { exitCode: info?.ExitCode ?? null, stderr: stderr.trim() };
   },
 };

@@ -2,12 +2,14 @@ import { randomUUID } from 'node:crypto';
 import { config } from './config.js';
 import { readJson, writeJson } from './store.js';
 import { dockerApi, getWorld, pveApi } from './world.js';
+import { prune, snapshotOne } from './projectBackups.js';
 
 // Una misión = una nave. Sale del puerto (el nodo de Proxmox), vuela a su destino, trabaja y vuelve.
 // El servidor solo guarda estado y tiempos; la animación la calcula el cliente con startedAt/endedAt.
 
 export const MISSION_TYPES = {
-  backup: { prefix: 'BK', label: 'Copia de seguridad' },
+  backup: { prefix: 'BK', label: 'Copia del servidor' },
+  snapshot: { prefix: 'PR', label: 'Copia de proyecto' },
   search: { prefix: 'SC', label: 'Búsqueda en logs' },
   restart: { prefix: 'RS', label: 'Reinicio' },
   patrol: { prefix: 'PT', label: 'Patrulla' },
@@ -66,6 +68,42 @@ async function housesFor(target) {
 }
 
 const RUNNERS = {
+  // Copia de uno o de todos los proyectos, de uno en uno para no saturar el servidor.
+  async snapshot(m) {
+    const keep = Math.min(Math.max(Number(m.params.keep) || config.keepDefault, 1), 60);
+    const houses = await housesFor(m.target);
+    const byCity = new Map();
+    for (const h of houses) (byCity.get(h.city) ?? byCity.set(h.city, []).get(h.city)).push(h);
+    const done = [];
+    const failed = [];
+    for (const [city, list] of byCity) {
+      m.at = city;
+      m.log.push(`${city}:`);
+      save();
+      try {
+        const r = await snapshotOne(city, list, (line) => (m.log.push(line), save()));
+        const removed = await prune(city, keep);
+        if (removed) m.log.push(`  · ${removed} ${removed === 1 ? 'copia antigua borrada' : 'copias antiguas borradas'} (se conservan ${keep})`);
+        done.push(r);
+      } catch (e) {
+        m.log.push(`  ✗ ${e.message}`);
+        failed.push(city);
+      }
+      save();
+    }
+    const total = done.reduce((a, r) => a + r.size, 0);
+    const mb = total > 1e9 ? `${(total / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(total / 1e6))} MB`;
+    if (!done.length) throw new Error(`No se pudo copiar ${failed.join(', ')}`);
+    return {
+      summary:
+        done.length === 1 && !failed.length
+          ? `Copia de ${done[0].project} guardada: ${mb}`
+          : `${done.length} ${done.length === 1 ? 'proyecto copiado' : 'proyectos copiados'} (${mb})${failed.length ? `; fallaron: ${failed.join(', ')}` : ''}`,
+      result: { files: done },
+      failed: failed.length > 0,
+    };
+  },
+
   async backup(m) {
     if (!pveApi) throw new Error('Proxmox no está configurado (PVE_URL, PVE_TOKEN_ID, PVE_TOKEN_SECRET)');
     const vmids = m.params.vmids?.length ? m.params.vmids : config.backupVmids;
@@ -163,7 +201,10 @@ export async function startMission({ type, target, params = {}, source = 'manual
   await load();
   if (!RUNNERS[type]) throw Object.assign(new Error(`Tipo de misión desconocido: ${type}`), { status: 400 });
   if (type === 'backup' && state.missions.some((m) => m.type === 'backup' && m.status === 'running')) {
-    throw Object.assign(new Error('Ya hay una copia de seguridad en vuelo'), { status: 409 });
+    throw Object.assign(new Error('Ya hay una copia del servidor en vuelo'), { status: 409 });
+  }
+  if (type === 'snapshot' && state.missions.some((m) => m.type === 'snapshot' && m.status === 'running')) {
+    throw Object.assign(new Error('Ya hay una copia de proyecto en curso; espera a que termine'), { status: 409 });
   }
   const resolved = await resolveTarget(type, target);
   state.counter += 1;

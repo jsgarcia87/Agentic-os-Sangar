@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, serviceUrl } from '../api.js';
+import { api, serviceUrl, streamChat } from '../api.js';
 import { serverNow } from '../clock.js';
 import { FLY_MS } from '../scene/Scene.jsx';
 import { THEMES, THEME_ORDER } from '../themes.js';
 import { Chart, Spark, niceMax } from './Chart.jsx';
 import { clock, duration, gb, mb, pct, relative, uptime } from '../format.js';
 
-const TYPE_LABEL = { backup: 'Copia de seguridad', search: 'Búsqueda en logs', restart: 'Reinicio', patrol: 'Patrulla', work: 'Actividad' };
+const TYPE_LABEL = { backup: 'Copia del servidor', snapshot: 'Copia de proyecto', search: 'Búsqueda en logs', restart: 'Reinicio', patrol: 'Patrulla', work: 'Actividad' };
 const CONDITION_TEXT = { ok: 'En orden', restarting: 'Arrancando', warn: 'Con problemas', down: 'Parada' };
 const v = (name) => `var(--${name})`;
 
@@ -18,7 +18,28 @@ function Dot({ color, pulse }) {
 const stateColor = (x) => (x.condition === 'down' ? v('alarm') : x.condition !== 'ok' ? v('restart') : x.busy ? v('work') : v('ok'));
 
 // ── Cabecera ────────────────────────────────────────────────────────────────
-export function Masthead({ world, meta, history, onOpenPort }) {
+// Resumen de un vistazo: cuántos servicios van bien y cuál necesita atención (con enlace a su ciudad).
+function StatusLine({ world, onOpenCity }) {
+  const houses = world.cities.flatMap((c) => c.houses.map((h) => ({ ...h, city: c.id })));
+  const bad = houses.filter((h) => h.condition !== 'ok');
+  const running = houses.filter((h) => h.state === 'running').length;
+  return (
+    <p className={`status${bad.length ? ' status--warn' : ''}`}>
+      <Dot color={bad.some((h) => h.condition === 'down') ? v('alarm') : bad.length ? v('restart') : v('ok')} />
+      <span>
+        {running} de {houses.length} servicios en marcha
+        {bad.length === 0 && ' · todo en orden'}
+      </span>
+      {bad.slice(0, 3).map((h) => (
+        <button key={h.id} onClick={() => onOpenCity(h.city)} title={`Ir a ${h.city}`}>
+          {h.name} {h.condition === 'down' ? 'parado' : 'con problemas'}
+        </button>
+      ))}
+    </p>
+  );
+}
+
+export function Masthead({ world, meta, history, onOpenPort, onOpenCity }) {
   const node = world?.node;
   const cores = history?.cores ?? [];
   return (
@@ -43,6 +64,7 @@ export function Masthead({ world, meta, history, onOpenPort }) {
       ) : (
         <p className="masthead__plain">{world ? 'Proxmox sin conectar: solo se ven los contenedores' : 'Conectando con la torre…'}</p>
       )}
+      {world && <StatusLine world={world} onOpenCity={onOpenCity} />}
       {meta?.demo && <p className="masthead__demo">Modo demo · datos de ejemplo</p>}
       {world?.errors?.map((e) => (
         <p key={e} className="masthead__error">
@@ -92,7 +114,7 @@ export function Directory({ world, layout, history, focus, onGo, onOverview }) {
 }
 
 // ── Torre de control (órdenes) ─────────────────────────────────────────────
-export function Dock({ cities, searchScope, setSearchScope, searchInput, onBackup, onSearch, onPatrol, onRoutines, routinesActive, routinesOpen }) {
+export function Dock({ cities, searchScope, setSearchScope, searchInput, onCopies, onSearch, onPatrol, onRoutines, routinesActive, routinesOpen, onChat, chatOpen }) {
   const [term, setTerm] = useState('');
   const [hours, setHours] = useState(24);
   const submit = (e) => {
@@ -102,8 +124,14 @@ export function Dock({ cities, searchScope, setSearchScope, searchInput, onBacku
   };
   return (
     <nav className="dock" aria-label="Órdenes">
-      <button className="order" style={{ '--c': v('backup') }} onClick={onBackup}>
-        <Dot color={v('backup')} /> Copia ahora
+      <button className="order order--ask" onClick={onChat} aria-pressed={chatOpen}>
+        <span className="ask__icon" aria-hidden="true">
+          ✦
+        </span>{' '}
+        Preguntar
+      </button>
+      <button className="order" style={{ '--c': v('backup') }} onClick={onCopies}>
+        <Dot color={v('backup')} /> Copias
       </button>
       <form className="seek" onSubmit={submit}>
         <input ref={searchInput} value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Buscar en los logs…" aria-label="Texto a buscar en los logs" />
@@ -192,6 +220,19 @@ export function FlightBoard({ missions, selectedId, onSelect }) {
           </tbody>
         </table>
       )}
+      <p className="board__legend" aria-label="Colores de las naves">
+        {[
+          ['snapshot', 'copia'],
+          ['search', 'búsqueda'],
+          ['restart', 'reinicio'],
+          ['patrol', 'patrulla'],
+          ['work', 'actividad'],
+        ].map(([t, l]) => (
+          <span key={t}>
+            <Dot color={v(t)} /> {l}
+          </span>
+        ))}
+      </p>
     </section>
   );
 }
@@ -295,21 +336,106 @@ export function PortPanel({ world, history, nav, onClose }) {
   );
 }
 
-export function VaultPanel({ vault, missions, nav, onClose, onBackup, onSelectMission }) {
+// ── Copias ─────────────────────────────────────────────────────────────────
+export const projectSlug = (s) => String(s).toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'proyecto';
+
+const PRESETS = [
+  { value: '', label: 'Sin programar' },
+  { value: 'diario 04:00', label: 'Cada día a las 04:00' },
+  { value: 'cada 12h', label: 'Cada 12 horas' },
+  { value: 'cada 6h', label: 'Cada 6 horas' },
+  { value: 'lunes 04:00', label: 'Cada lunes a las 04:00' },
+  { value: 'domingo 04:00', label: 'Cada domingo a las 04:00' },
+];
+const KEEPS = [3, 7, 14, 30];
+const scheduleLabel = (sch) => PRESETS.find((p) => p.value === sch)?.label ?? sch;
+const sizeOf = (b) => (b > 1e9 ? `${(b / 1e9).toLocaleString('es-ES', { maximumFractionDigits: 1 })}\u00A0GB` : `${Math.max(1, Math.round(b / 1e6))}\u00A0MB`);
+
+// Programación de la copia de un proyecto (o de todos): un desplegable con horarios típicos y cuántas guardar.
+function ScheduleControl({ routine, keepDefault = 7, onChange, compact }) {
+  const current = routine?.enabled ? routine.schedule : '';
+  const keep = routine?.params?.keep ?? keepDefault;
+  const options = PRESETS.some((p) => p.value === current) ? PRESETS : [...PRESETS, { value: current, label: current }];
+  return (
+    <div className={`schedule${compact ? ' schedule--compact' : ''}`}>
+      <select value={current} onChange={(e) => onChange(e.target.value, keep)} aria-label="Cuándo se copia">
+        {options.map((o) => (
+          <option key={o.value || 'off'} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+      {current && (
+        <select value={keep} onChange={(e) => onChange(current, Number(e.target.value))} aria-label="Cuántas copias se guardan">
+          {KEEPS.map((k) => (
+            <option key={k} value={k}>
+              guardar {k}
+            </option>
+          ))}
+        </select>
+      )}
+    </div>
+  );
+}
+
+export function VaultPanel({ vault, missions, backups, routines, cities, nav, onClose, onServerBackup, onProjectBackup, onSchedule, onGoCity, onSelectMission, onDownload }) {
+  const now = serverNow();
   const p = vault.total ? (vault.used / vault.total) * 100 : null;
-  const backups = missions.filter((m) => m.type === 'backup').slice(0, 6);
+  const list = backups?.backups ?? [];
+  const lastOf = (cityId) => list.find((b) => b.project === projectSlug(cityId));
+  const routineOf = (target) => routines.find((r) => r.type === 'snapshot' && r.target === target);
+  const all = routineOf('*');
+  const running = missions.find((m) => m.type === 'snapshot' && m.status === 'running');
+  const serverRuns = missions.filter((m) => m.type === 'backup').slice(0, 3);
+  const totalSize = list.reduce((a, b) => a + b.size, 0);
+
   return (
     <Drawer eyebrow="Bóveda · copias de seguridad" title={vault.id} onClose={onClose} accent={v('backup')} nav={nav}>
-      <p className="drawer__lead">{p == null ? 'Sin datos de ocupación.' : `${gb(vault.used)} de ${gb(vault.total)} · ${Math.round(p)} % ocupado`}</p>
+      <p className="drawer__lead">{p == null ? 'Sin datos de ocupación del NAS.' : `${gb(vault.used)} de ${gb(vault.total)} ocupado (${Math.round(p)}\u00A0%)`}</p>
       {p != null && (
         <span className="meter meter--big">
           <span style={{ width: `${p}%`, background: v('backup') }} />
         </span>
       )}
-      <Section title="Últimas copias desde Homeport">
-        {backups.length ? (
+
+      <Section title="Proyectos" note={list.length ? `${list.length} copias · ${sizeOf(totalSize)}` : 'sin copias aún'}>
+        {backups && !backups.writable && <p className="notice">La carpeta de copias ({backups.dir}) no está conectada al NAS. Hasta que lo esté, las copias de proyecto no se lanzan.</p>}
+        <ul className="copies">
+          {cities.map((c) => {
+            const last = lastOf(c.id);
+            const r = routineOf(c.id);
+            const busy = running && (running.target.id === c.id || (running.target.kind === 'all' && running.at === c.id));
+            return (
+              <li key={c.id}>
+                <button className="copies__name" onClick={() => onGoCity(c.id)} title={`Ir a ${c.name}`}>
+                  {c.name}
+                </button>
+                <span className="copies__meta">
+                  {busy ? 'copiando…' : last ? `${relative(last.date, now)} · ${sizeOf(last.size)}` : 'nunca'}
+                  {r?.enabled ? ` · ${scheduleLabel(r.schedule).toLowerCase()}` : ''}
+                </span>
+                <button className="link" onClick={() => onProjectBackup(c.id)} disabled={Boolean(running)}>
+                  Copiar
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="copies__all">
+          <span>Todos los proyectos</span>
+          <ScheduleControl routine={all} keepDefault={backups?.keepDefault} onChange={(sch, keep) => onSchedule('*', sch, keep)} compact />
+          <button className="order" style={{ '--c': v('backup') }} onClick={() => onProjectBackup('*')} disabled={Boolean(running)}>
+            <Dot color={v('backup')} /> Copiar todos ahora
+          </button>
+        </div>
+        <p className="hint">Cada copia es un .tar.gz con las carpetas del proyecto y un volcado de sus bases de datos. Se descargan desde la ciudad.</p>
+      </Section>
+
+      <Section title="Servidor completo" note="vzdump de Proxmox">
+        <p className="hint">Copia entera de CT100, con todo dentro. Proxmox tiene además sus propias copias programadas, que se ven volar solas.</p>
+        {serverRuns.length > 0 && (
           <ul className="rows">
-            {backups.map((m) => (
+            {serverRuns.map((m) => (
               <li key={m.id} className="rows--click" onClick={() => onSelectMission(m)}>
                 <Dot color={m.status === 'failed' ? v('alarm') : m.status === 'running' ? v('work') : v('backup')} />
                 <span className="rows__name">{m.code}</span>
@@ -319,20 +445,53 @@ export function VaultPanel({ vault, missions, nav, onClose, onBackup, onSelectMi
               </li>
             ))}
           </ul>
-        ) : (
-          <p className="hint">Aún no hay copias lanzadas desde aquí. Las programadas en Proxmox se ven volar, pero no se listan.</p>
         )}
-      </Section>
-      <footer className="drawer__actions">
-        <button className="order" style={{ '--c': v('backup') }} onClick={onBackup}>
-          <Dot color={v('backup')} /> Copia ahora
+        <button className="order" style={{ '--c': v('backup'), marginTop: 10 }} onClick={onServerBackup}>
+          <Dot color={v('backup')} /> Copiar el servidor ahora
         </button>
-      </footer>
+      </Section>
     </Drawer>
   );
 }
 
-export function CityPanel({ city, history, selectedHouse, nav, onClose, onSelectHouse, onRestart, onSearch, onPatrol }) {
+function ProjectCopies({ city, backups, routines, missions, onBackup, onSchedule, onDownload }) {
+  const now = serverNow();
+  const mine = (backups?.backups ?? []).filter((b) => b.project === projectSlug(city.id));
+  const routine = routines.find((r) => r.type === 'snapshot' && r.target === city.id);
+  const all = routines.find((r) => r.type === 'snapshot' && r.target === '*' && r.enabled);
+  const running = missions.find((m) => m.type === 'snapshot' && m.status === 'running');
+  return (
+    <Section title="Copias del proyecto" note={mine.length ? `${mine.length} guardadas` : 'ninguna todavía'}>
+      <div className="copybar">
+        <button className="order" style={{ '--c': v('backup') }} onClick={onBackup} disabled={Boolean(running)}>
+          <Dot color={v('backup')} /> {running ? 'Copiando…' : 'Copiar ahora'}
+        </button>
+        <ScheduleControl routine={routine} keepDefault={backups?.keepDefault} onChange={onSchedule} />
+      </div>
+      {all && !routine?.enabled && <p className="hint">Ya entra en la copia de todos los proyectos ({scheduleLabel(all.schedule).toLowerCase()}).</p>}
+      {mine.length > 0 && (
+        <ul className="rows">
+          {mine.slice(0, 4).map((b) => (
+            <li key={b.file}>
+              <Dot color={v('backup')} />
+              <span className="rows__name">
+                {new Date(b.date).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} <small>{relative(b.date, now)}</small>
+              </span>
+              <span className="rows__meta">
+                {sizeOf(b.size)}{' '}
+                <button className="link" onClick={() => onDownload(b)}>
+                  Descargar
+                </button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
+  );
+}
+
+export function CityPanel({ city, history, selectedHouse, nav, onClose, onSelectHouse, onRestart, onSearch, onPatrol, backups, routines, missions, onBackup, onSchedule, onDownload }) {
   const problems = city.houses.filter((h) => h.condition !== 'ok').length;
   const status = problems ? `${problems} ${problems === 1 ? 'casa con problemas' : 'casas con problemas'}` : city.busy ? 'Trabajando ahora' : 'Todo en orden';
   const serie = history?.cities?.[city.id] ?? [];
@@ -344,6 +503,7 @@ export function CityPanel({ city, history, selectedHouse, nav, onClose, onSelect
       <Section title="CPU de la ciudad" note="últimos 15 min">
         <Chart values={serie} times={history?.t} max={niceMax(serie)} height={64} />
       </Section>
+      <ProjectCopies city={city} backups={backups} routines={routines} missions={missions} onBackup={onBackup} onSchedule={onSchedule} onDownload={onDownload} />
       <Section title="Casas">
         <ul className="houses">
           {city.houses.map((h) => {
@@ -410,7 +570,7 @@ function highlight(line, term) {
   );
 }
 
-export function MissionPanel({ mission, onClose }) {
+export function MissionPanel({ mission, onClose, onDownload }) {
   const [detail, setDetail] = useState(null);
   const transient = mission.type === 'work' || mission.external;
   useEffect(() => {
@@ -485,7 +645,25 @@ export function MissionPanel({ mission, onClose }) {
               ))}
             </ul>
           )}
-          {m.log?.length > 0 && !m.result && <pre className="log">{m.log.slice(-40).join('\n')}</pre>}
+          {m.result?.files?.length > 0 && (
+            <ul className="rows">
+              {m.result.files.map((f) => (
+                <li key={f.file}>
+                  <Dot color={v('backup')} />
+                  <span className="rows__name">
+                    {f.project} <small>{f.databases ? `${f.databases} BD · ` : ''}{f.folders} carpetas</small>
+                  </span>
+                  <span className="rows__meta">
+                    {sizeOf(f.size)}{' '}
+                    <button className="link" onClick={() => onDownload(f)}>
+                      Descargar
+                    </button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {m.log?.length > 0 && (!m.result || m.type === 'snapshot') && <pre className="log">{m.log.slice(-40).join('\n')}</pre>}
         </>
       )}
     </Drawer>
@@ -493,10 +671,11 @@ export function MissionPanel({ mission, onClose }) {
 }
 
 // ── Rutinas ────────────────────────────────────────────────────────────────
-const SCHEDULE_HINT = '«cada 30m», «cada 6h», «diario 03:30» o «lunes 04:00»';
+const SCHEDULE_HINT = 'Escribe «cada 30m», «cada 6h», «diario 03:30» o «lunes 04:00»';
+const ROUTINE_PRESETS = ['cada 30m', 'cada 1h', 'cada 6h', 'cada 12h', 'diario 04:00', 'diario 08:00', 'lunes 04:00', 'domingo 04:00'];
 
 export function RoutinesPanel({ routines, cities, vaultId, order, onChange, onClose, notify }) {
-  const [draft, setDraft] = useState({ name: '', type: 'patrol', target: '*', term: '', schedule: 'cada 1h' });
+  const [draft, setDraft] = useState({ name: '', type: 'patrol', target: '*', term: '', schedule: 'cada 1h', custom: false });
   const now = serverNow();
   const set = (k) => (e) => setDraft((d) => ({ ...d, [k]: e.target.value }));
 
@@ -506,7 +685,7 @@ export function RoutinesPanel({ routines, cities, vaultId, order, onChange, onCl
       name: draft.name || undefined,
       type: draft.type,
       target: draft.type === 'backup' ? vaultId : draft.target,
-      params: draft.type === 'search' ? { term: draft.term, hours: 24 } : {},
+      params: draft.type === 'search' ? { term: draft.term, hours: 24 } : draft.type === 'snapshot' ? { keep: 7 } : {},
       schedule: draft.schedule,
     };
     order(
@@ -559,7 +738,8 @@ export function RoutinesPanel({ routines, cities, vaultId, order, onChange, onCl
           <select value={draft.type} onChange={set('type')}>
             <option value="patrol">Patrulla</option>
             <option value="search">Búsqueda en logs</option>
-            <option value="backup">Copia de seguridad</option>
+            <option value="snapshot">Copia de proyecto</option>
+            <option value="backup">Copia del servidor</option>
             <option value="restart">Reinicio</option>
           </select>
         </label>
@@ -583,12 +763,27 @@ export function RoutinesPanel({ routines, cities, vaultId, order, onChange, onCl
           </label>
         )}
         <label>
-          Horario
-          <input value={draft.schedule} onChange={set('schedule')} aria-describedby="schedule-hint" required />
+          Cuándo
+          <select
+            value={draft.custom ? '__otro' : draft.schedule}
+            onChange={(e) => setDraft((d) => (e.target.value === '__otro' ? { ...d, custom: true } : { ...d, custom: false, schedule: e.target.value }))}
+          >
+            {ROUTINE_PRESETS.map((p) => (
+              <option key={p} value={p}>
+                {p}
+              </option>
+            ))}
+            <option value="__otro">Otro horario…</option>
+          </select>
         </label>
-        <p id="schedule-hint" className="hint">
-          {SCHEDULE_HINT}
-        </p>
+        {draft.custom && (
+          <>
+            <input value={draft.schedule} onChange={set('schedule')} aria-label="Horario personalizado" aria-describedby="schedule-hint" required />
+            <p id="schedule-hint" className="hint">
+              {SCHEDULE_HINT}
+            </p>
+          </>
+        )}
         <label>
           Nombre <span className="hint">(opcional)</span>
           <input value={draft.name} onChange={set('name')} placeholder="Patrulla de madrugada" />
@@ -597,6 +792,106 @@ export function RoutinesPanel({ routines, cities, vaultId, order, onChange, onCl
           Crear rutina
         </button>
       </form>
+    </Drawer>
+  );
+}
+
+// ── Chat de la torre ───────────────────────────────────────────────────────
+function Bubble({ m }) {
+  const lines = String(m.content || '').split('\n');
+  return (
+    <li className={`msg msg--${m.role}`}>
+      <div className="msg__body">
+        {m.content ? (
+          lines.map((l, i) => (l.startsWith('· ') ? <p key={i} className="msg__item">{l.slice(2)}</p> : <p key={i}>{l}</p>))
+        ) : (
+          <p className="msg__wait">{m.engine === 'modelo' ? 'El modelo local está pensando…' : 'Consultando…'}</p>
+        )}
+      </div>
+      {m.role === 'assistant' && m.engine && <span className="msg__engine">{m.engine === 'modelo' ? `Modelo local · ${m.model ?? ''}` : 'Datos en vivo'}</span>}
+    </li>
+  );
+}
+
+export function ChatPanel({ messages, setMessages, cities, onClose }) {
+  const [input, setInput] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState(null);
+  const listRef = useRef(null);
+  const inputRef = useRef(null);
+  useEffect(() => {
+    api.chatStatus().then(setStatus).catch(() => {});
+    inputRef.current?.focus();
+  }, []);
+  useEffect(() => {
+    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' });
+  }, [messages]);
+
+  const biggest = [...cities].sort((a, b) => b.houses.length - a.houses.length)[0];
+  const suggestions = ['¿Hay algo caído?', biggest && `¿Cómo va ${biggest.name}?`, '¿Cuándo fue la última copia?', '¿Qué consume más?'].filter(Boolean);
+
+  const ask = async (text) => {
+    const q = text.trim();
+    if (!q || busy) return;
+    setInput('');
+    setBusy(true);
+    const history = [...messages, { role: 'user', content: q }];
+    setMessages([...history, { role: 'assistant', content: '' }]);
+    const patch = (fn) => setMessages((list) => list.map((m, i) => (i === list.length - 1 ? fn(m) : m)));
+    try {
+      await streamChat(
+        history.map(({ role, content }) => ({ role, content })),
+        (ev) => {
+          if (ev.type === 'meta') patch((m) => ({ ...m, engine: ev.engine, model: ev.model }));
+          if (ev.type === 'delta') patch((m) => ({ ...m, content: m.content + ev.text }));
+          if (ev.type === 'error') patch((m) => ({ ...m, content: `${m.content}\nNo se pudo terminar la respuesta: ${ev.text}` }));
+        },
+      );
+    } catch (e) {
+      patch((m) => ({ ...m, content: `No hay respuesta de Homeport: ${e.message}` }));
+    } finally {
+      setBusy(false);
+      inputRef.current?.focus();
+    }
+  };
+
+  return (
+    <Drawer eyebrow="Torre de control" title="Pregunta" onClose={onClose}>
+      <p className="drawer__lead">
+        Respondo con el estado en vivo del servidor, las copias y las fichas de tus proyectos.
+        {status?.available ? ` Lo que no sé al momento lo piensa un modelo local (${status.model}); nada sale de tu red.` : ' Sin modelo local activo: contesto solo con datos.'}
+      </p>
+      <ul className="chat" ref={listRef} aria-live="polite">
+        {messages.map((m, i) => (
+          <Bubble key={i} m={m} />
+        ))}
+      </ul>
+      {messages.length === 0 && (
+        <div className="chips">
+          {suggestions.map((s) => (
+            <button key={s} onClick={() => ask(s)}>
+              {s}
+            </button>
+          ))}
+        </div>
+      )}
+      <form
+        className="ask"
+        onSubmit={(e) => {
+          e.preventDefault();
+          ask(input);
+        }}
+      >
+        <input ref={inputRef} value={input} onChange={(e) => setInput(e.target.value)} placeholder="Escribe tu pregunta…" aria-label="Pregunta" disabled={busy} />
+        <button type="submit" className="order" disabled={busy || !input.trim()}>
+          {busy ? '…' : 'Enviar'}
+        </button>
+      </form>
+      {messages.length > 0 && (
+        <button className="link chat__clear" onClick={() => setMessages([])} disabled={busy}>
+          Empezar de nuevo
+        </button>
+      )}
     </Drawer>
   );
 }

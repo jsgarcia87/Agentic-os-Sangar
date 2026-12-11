@@ -1,14 +1,14 @@
 // Temas de Homeport. Cada uno define la escena 3D (hex, para three.js) y el nombre que usa el CSS
 // (data-theme en <html>), donde viven los colores de paneles y etiquetas.
 
-const NIGHT_MISSIONS = { backup: '#6C9BFF', search: '#4FD1AE', restart: '#E8B355', patrol: '#B9A3FF', work: '#F2C98B', alarm: '#E8656B' };
+const NIGHT_MISSIONS = { backup: '#6C9BFF', snapshot: '#6C9BFF', search: '#4FD1AE', restart: '#E8B355', patrol: '#B9A3FF', work: '#F2C98B', alarm: '#E8656B' };
 
 export const THEMES = {
   maqueta: {
     id: 'maqueta',
     label: 'Maqueta',
     hint: 'De día, como una maqueta de arquitectura',
-    mission: { backup: '#2F6BE0', search: '#0E9C7E', restart: '#C9831A', patrol: '#7A5BDB', work: '#E0702F', alarm: '#D23F3F' },
+    mission: { backup: '#2F6BE0', snapshot: '#2F6BE0', search: '#0E9C7E', restart: '#C9831A', patrol: '#7A5BDB', work: '#E0702F', alarm: '#D23F3F' },
     scene: {
       fog: '#E4EAEF',
       fogNear: 3.2,
@@ -47,7 +47,7 @@ export const THEMES = {
     id: 'crepusculo',
     label: 'Crepúsculo',
     hint: 'Atardecer: cielo violeta y ventanas encendidas',
-    mission: { backup: '#8FB0FF', search: '#5FE0BE', restart: '#FFC566', patrol: '#C9B5FF', work: '#FFD3A0', alarm: '#FF7A7F' },
+    mission: { backup: '#8FB0FF', snapshot: '#8FB0FF', search: '#5FE0BE', restart: '#FFC566', patrol: '#C9B5FF', work: '#FFD3A0', alarm: '#FF7A7F' },
     scene: {
       fog: '#5A4C78',
       fogNear: 2.6,

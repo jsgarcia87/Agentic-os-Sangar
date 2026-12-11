@@ -44,7 +44,8 @@ export function nextRun(routine, from = Date.now()) {
 const SEED = [
   { name: 'Patrulla horaria', type: 'patrol', target: '*', params: {}, schedule: 'cada 1h' },
   { name: 'Buscar errores de la noche', type: 'search', target: '*', params: { term: 'error', hours: 12 }, schedule: 'diario 08:00' },
-  { name: 'Copia del domingo', type: 'backup', target: config.backupStorage, params: {}, schedule: 'domingo 03:30' },
+  { name: 'Copia del servidor del domingo', type: 'backup', target: config.backupStorage, params: {}, schedule: 'domingo 03:30' },
+  { name: 'Copia nocturna de todos los proyectos', type: 'snapshot', target: '*', params: { keep: 7 }, schedule: 'diario 04:00' },
 ];
 
 let routines = null;
@@ -107,6 +108,7 @@ export async function updateRoutine(id, patch) {
   }
   if (patch.enabled !== undefined) r.enabled = Boolean(patch.enabled);
   if (patch.name !== undefined) r.name = String(patch.name).slice(0, 60);
+  if (patch.params !== undefined && typeof patch.params === 'object') r.params = { ...r.params, ...patch.params };
   await persist();
   return view(r);
 }

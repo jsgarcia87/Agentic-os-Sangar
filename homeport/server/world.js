@@ -14,6 +14,11 @@ export const pveApi = config.demo ? demoProxmox : config.pve ? proxmox : null;
 //   homeport.hide=true                → no aparece
 const label = (c, ...keys) => keys.map((k) => c.labels[k]).find(Boolean);
 
+// Función de cada contenedor, para darle forma en el mapa: datos (silo), web (torre) u otra cosa (casa).
+const DATA_RE = /(mariadb|mysql|postgres|mongo|redis|valkey|memcached|influx|sqlite|couch|elastic)/i;
+const WEB_RE = /(nginx|php|apache|httpd|wordpress|node|caddy|traefik|web|next|nuxt|vite|deno|bun)/i;
+export const roleOf = (c) => (DATA_RE.test(c.image) || DATA_RE.test(c.name) ? 'data' : WEB_RE.test(c.image) || WEB_RE.test(c.name) ? 'web' : 'tool');
+
 function toHouse(c) {
   const busy = c.state === 'running' && c.cpu >= config.busyCpu;
   let condition = 'ok';
@@ -35,6 +40,8 @@ function toHouse(c) {
     memMB: Math.round(c.memMB),
     url: label(c, 'homeport.url', 'homepage.href') || null,
     port: c.ports[0] ?? null,
+    role: roleOf(c),
+    mounts: c.mounts ?? [],
   };
 }
 
@@ -50,10 +57,16 @@ async function build() {
     pveApi?.activeTasks().catch(() => []),
   ]);
 
+  // Sin etiqueta ni proyecto de Compose, los contenedores que comparten prefijo (sangar-web, sangar-db)
+  // forman la misma ciudad. Un prefijo que solo tiene un contenedor no agrupa (code-server sigue siendo code-server).
+  const visible = containers.filter((c) => label(c, 'homeport.hide') !== 'true');
+  const prefix = (c) => c.name.split(/[-_]/)[0];
+  const prefixCount = new Map();
+  for (const c of visible) prefixCount.set(prefix(c), (prefixCount.get(prefix(c)) ?? 0) + 1);
+
   const byCity = new Map();
-  for (const c of containers) {
-    if (label(c, 'homeport.hide') === 'true') continue;
-    const cityId = label(c, 'homeport.city', 'homepage.group', 'com.docker.compose.project') || c.name;
+  for (const c of visible) {
+    const cityId = label(c, 'homeport.city', 'homepage.group', 'com.docker.compose.project') || (prefixCount.get(prefix(c)) > 1 ? prefix(c) : c.name);
     if (!byCity.has(cityId)) byCity.set(cityId, []);
     byCity.get(cityId).push(toHouse(c));
   }

@@ -14,7 +14,8 @@ La página de inicio del servidor convertida en puerto espacial. Sustituye a Hom
 
 | Orden | Color | Qué hace |
 |---|---|---|
-| Copia ahora | azul | `vzdump` de `BACKUP_VMIDS` en `BACKUP_STORAGE` (modo snapshot, zstd) |
+| Copia de proyecto | azul | `.tar.gz` de las carpetas del proyecto + volcado SQL de sus bases de datos, en el NAS |
+| Copia del servidor | azul | `vzdump` de `BACKUP_VMIDS` en `BACKUP_STORAGE` (modo snapshot, zstd) |
 | Buscar | verde | Busca un texto en los logs de todas las ciudades o de una, en la última hora, día o semana |
 | Reiniciar | ámbar | Reinicia un contenedor o una ciudad entera (pide confirmación) |
 | Patrulla | lila | Llama a la web de cada servicio y apunta cuáles no responden |
@@ -68,6 +69,39 @@ Abre `http://<ip-de-CT100>:3100`. La primera orden pedirá el `HOMEPORT_TOKEN`; 
 ### 3. Retirar Homepage
 
 Cuando te convenza, para Homepage y pon `HOMEPORT_PORT` al puerto que usaba (3000 por defecto).
+
+## Copias de proyecto
+
+Cada ciudad es un proyecto. Su copia es un `.tar.gz` con:
+
+- las carpetas y volúmenes que montan sus contenedores (leídos en solo lectura desde `/host`),
+- un volcado SQL de cada MariaDB/MySQL/Postgres, hecho con `exec` dentro del propio contenedor
+  (la contraseña se lee de su entorno; Homeport no la ve),
+- un `manifest.json` que dice qué hay dentro y qué se saltó.
+
+Se guardan en `BACKUP_DIR/<proyecto>/` y se conservan las últimas N (3, 7, 14 o 30). Se lanzan y se
+programan desde la ciudad o desde la bóveda, y se descargan desde la ciudad.
+
+El destino es una carpeta del NAS montada en CT100. Una vez, en el nodo `pve`:
+
+```bash
+mkdir -p /mnt/pve/raspi-backups/homeport && touch /mnt/pve/raspi-backups/homeport/.homeport-destino
+pct set 100 -mp0 /mnt/pve/raspi-backups/homeport,mp=/mnt/homeport-backups
+```
+
+La marca `.homeport-destino` evita copiar al disco de CT100 si el montaje falla: sin ella, Homeport
+no lanza copias de proyecto y lo avisa en la bóveda.
+
+Restaurar es manual por ahora: `tar -xzf` y, para la base de datos,
+`docker exec -i <contenedor> mariadb -uroot -p < db/<contenedor>.sql`.
+
+## Chat
+
+El botón **Preguntar** responde al instante con los datos en vivo a lo más habitual (qué está
+caído, recursos y núcleos, copias, rutinas, un proyecto por su nombre, incluida su ficha del
+Agentic OS). Lo demás lo contesta un modelo local (llama.cpp con Qwen2.5 1.5B, solo CPU) con un
+resumen del estado como contexto. Nada sale de la red. Sin el servicio `llm`, el chat sigue
+funcionando con datos.
 
 ## Etiquetas
 

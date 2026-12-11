@@ -27,6 +27,7 @@ export function duration(ms) {
 export function relative(ms, now) {
   const diff = ms - now;
   const abs = Math.abs(diff);
+  if (abs < 60000) return diff >= 0 ? 'en un momento' : 'ahora mismo';
   const unit = abs < 3600000 ? [Math.round(abs / 60000), 'min'] : abs < 86400000 ? [Math.round(abs / 3600000), 'h'] : [Math.round(abs / 86400000), 'd'];
   const txt = `${unit[0]}${NBSP}${unit[1]}`;
   return diff >= 0 ? `en ${txt}` : `hace ${txt}`;

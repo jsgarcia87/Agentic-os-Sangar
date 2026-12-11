@@ -59,6 +59,9 @@ export const demoDocker = {
         status: c.status ?? (isRestarting ? 'Restarting' : `Up 4 days${c.health ? ` (${c.health})` : ''}`),
         health: c.health ?? null,
         labels: { 'homeport.city': c.city },
+        mounts: /mysql|mariadb|postgres/.test(c.image)
+          ? [{ type: 'volume', source: `/var/lib/docker/volumes/${c.city}_db/_data`, destination: /postgres/.test(c.image) ? '/var/lib/postgresql/data' : '/var/lib/mysql' }]
+          : [{ type: 'bind', source: `/opt/${c.city}/${c.name}`, destination: '/app' }],
         ports: c.port ? [c.port] : [],
         cpu: state === 'running' ? wave(i * 1.7, base, amp, period) : 0,
         memMB: state === 'running' ? c.mem : 0,

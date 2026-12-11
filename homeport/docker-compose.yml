@@ -8,10 +8,22 @@ services:
     environment:
       DOCKER_HOST: tcp://socket-proxy:2375
       TZ: Europe/Madrid
+      BACKUP_DIR: /backups
+      HOST_ROOT: /host
+      OS_DATA_DIR: /os-data
+      LLM_URL: http://llm:8080/v1
+      LLM_MODEL: qwen2.5-1.5b-instruct
     ports:
       - "${HOMEPORT_PORT:-3100}:3100"
     volumes:
       - homeport-data:/data
+      # Carpetas de los proyectos, solo lectura, para las copias de proyecto.
+      - /opt:/host/opt:ro
+      - /var/lib/docker/volumes:/host/var/lib/docker/volumes:ro
+      # Destino de las copias: la carpeta del NAS montada en CT100 (ver README · Copias de proyecto).
+      - ${BACKUP_HOST_DIR:-/mnt/homeport-backups}:/backups
+      # Fichas del Agentic OS, para que el chat sepa en qué punto está cada proyecto.
+      - ../data:/os-data:ro
     extra_hosts:
       # La patrulla llega a los puertos publicados del propio CT100 por aquí.
       - "host.docker.internal:host-gateway"
@@ -21,8 +33,9 @@ services:
       homeport.hide: "true"
 
   # Homeport no toca el socket de Docker directamente: pasa por un proxy que solo abre la
-  # sección de contenedores (listar, stats, logs, reiniciar). Imágenes, volúmenes, redes y exec
-  # quedan cerrados. Ojo: POST=1 permite escrituras sobre contenedores, por eso conviene HOMEPORT_TOKEN.
+  # sección de contenedores (listar, stats, logs, reiniciar) y exec (volcados de bases de datos).
+  # Imágenes, volúmenes y redes quedan cerrados. POST y EXEC permiten actuar sobre contenedores:
+  # por eso las órdenes piden HOMEPORT_TOKEN.
   socket-proxy:
     image: tecnativa/docker-socket-proxy:latest
     container_name: homeport-socket-proxy
@@ -30,10 +43,10 @@ services:
     environment:
       CONTAINERS: 1
       POST: 1
+      EXEC: 1
       ALLOW_RESTARTS: 1
       ALLOW_START: 0
       ALLOW_STOP: 0
-      EXEC: 0
       IMAGES: 0
       NETWORKS: 0
       VOLUMES: 0
@@ -42,5 +55,35 @@ services:
     labels:
       homeport.hide: "true"
 
+  # Modelo local para el chat (llama.cpp, solo CPU). Descarga Qwen2.5 1.5B (~1 GB) la primera vez.
+  # Si no lo quieres, borra este servicio: el chat sigue respondiendo con datos.
+  llm:
+    image: ghcr.io/ggml-org/llama.cpp:server
+    container_name: homeport-llm
+    restart: unless-stopped
+    command:
+      - --hf-repo
+      - Qwen/Qwen2.5-1.5B-Instruct-GGUF
+      - --hf-file
+      - qwen2.5-1.5b-instruct-q4_k_m.gguf
+      - --alias
+      - qwen2.5-1.5b-instruct
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8080"
+      - --ctx-size
+      - "4096"
+      - --threads
+      - "${LLM_THREADS:-2}"
+    environment:
+      LLAMA_CACHE: /models
+    volumes:
+      - llm-models:/models
+    mem_limit: 2g
+    labels:
+      homeport.hide: "true"
+
 volumes:
   homeport-data:
+  llm-models:

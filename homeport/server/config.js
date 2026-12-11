@@ -38,6 +38,17 @@ export const config = {
   // Umbral de CPU (%) a partir del cual un servicio se considera "trabajando".
   busyCpu: Number(env.BUSY_CPU || 12),
 
+  // Copias de proyectos: carpeta destino (en CT100, el NAS montado) y raíz con la que se ven
+  // las carpetas del servidor dentro del contenedor (/opt → /host/opt, volúmenes → /host/var/lib/docker/volumes).
+  backupDir: env.BACKUP_DIR || join(env.DATA_DIR || join(root, 'data'), 'project-backups'),
+  hostRoot: env.HOST_ROOT || '/host',
+  keepDefault: Number(env.BACKUP_KEEP || 7),
+
+  // Chat: modelo local con API compatible con OpenAI (llama.cpp server u Ollama). Vacío = solo respuestas de datos.
+  llm: env.LLM_URL ? { url: env.LLM_URL.replace(/\/$/, ''), model: env.LLM_MODEL || 'qwen2.5-1.5b-instruct' } : null,
+  // Fichas de proyecto del Agentic OS (data/projects/*.md), para que el chat sepa en qué punto está cada uno.
+  osDataDir: env.OS_DATA_DIR || join(root, '..', 'data'),
+
   // Si se define, las órdenes (POST) exigen la cabecera X-Homeport-Token.
   token: env.HOMEPORT_TOKEN || null,
 };
