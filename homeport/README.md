@@ -31,6 +31,9 @@ npm start            # http://localhost:3100 · modo demo con datos de ejemplo
 
 Para desarrollar con recarga: `npm run dev` (Vite en :5190 con proxy a la API en :3100).
 
+`web/dist` va compilado en el repo: CT100 tiene 2 GB y compilar Vite con three.js allí se queda sin
+memoria. Si cambias algo de `web/`, ejecuta `npm run build` y sube también `web/dist`.
+
 ## Desplegar en CT100
 
 Supone Docker y Docker Compose dentro de CT100 (donde ya corren Homepage, Dozzle y Uptime Kuma).
