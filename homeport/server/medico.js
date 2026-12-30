@@ -2,12 +2,12 @@ import { config } from './config.js';
 import { redact } from './redact.js';
 
 // Médico: lee los logs (ya limpios) de un servicio con problemas y dice causa y arreglo.
-// 1) Reglas para los fallos típicos: instantáneas y fiables. 2) Un modelo, local o por API, que las amplía.
+// Reglas para los fallos típicos, y un modelo (local o por API) para lo que no encaja en ellas.
 // Solo lee: lo que diga el modelo se muestra y nunca se ejecuta.
 
 export const RULES = [
   { id: 'disk', re: /no space left on device|disk (?:is )?full|errno 28\b/i, cause: 'El disco está lleno: el servicio no puede escribir.', fix: 'Libera espacio en CT100 (mira con «df -h» y «docker system df») y después reinicia el servicio.', action: 'ninguna' },
-  { id: 'oom', re: /out of memory|oom-?kill|javascript heap out of memory|cannot allocate memory|allowed memory size of \d+ bytes exhausted/i, status: /Exited \(137\)/, cause: 'Parece que se quedó sin memoria.', fix: 'Reinícialo para recuperarlo. Si se repite, sube la memoria del contenedor o de CT100.', action: 'reiniciar' },
+  { id: 'oom', re: /out of memory|oom-?kill|javascript heap out of memory|cannot allocate memory|allowed memory size of \d+ bytes exhausted/i, status: /Exited \(137\)/, cause: 'Se quedó sin memoria o lo cortaron a la fuerza.', fix: 'Reinícialo para recuperarlo. Si se repite, sube la memoria del contenedor o de CT100.', action: 'reiniciar' },
   { id: 'dbauth', re: /access denied for user|password authentication failed|SQLSTATE\[(?:HY000|28000)\] \[1045\]/i, cause: 'La base de datos rechaza el usuario o la contraseña.', fix: 'Comprueba que las credenciales del .env coinciden con las de la base de datos. Reiniciar no lo arregla.', action: 'ninguna' },
   { id: 'port', re: /eaddrinuse|address already in use|port is already allocated/i, cause: 'El puerto que necesita ya lo usa otro proceso.', fix: 'Busca quién lo ocupa con «ss -ltnp» y cambia uno de los dos puertos en el docker-compose.', action: 'ninguna' },
   { id: 'module', re: /cannot find module|modulenotfounderror|class ["'].+["'] not found|failed opening required/i, cause: 'Falta una dependencia o un archivo del proyecto.', fix: 'Reinstala las dependencias y vuelve a construir la imagen con «docker compose up -d --build».', action: 'ninguna' },
@@ -146,46 +146,59 @@ async function askApi(prompt) {
   return parseAnswer((data.content ?? []).filter((b) => b.type === 'text').map((b) => b.text).join(''));
 }
 
-// Devuelve siempre un diagnóstico: API → modelo local → reglas → «no lo sé».
-export async function diagnose(incident, rawLines, usage) {
-  const useApi = config.medico.engine === 'api';
-  const forLocal = prepareLogs(rawLines, 4500);
-  const rule = matchRule(prepareLogs(rawLines, 30000), incident.dockerStatus);
-  const notes = [];
-  const base = { evidence: rule?.evidence ?? null, tail: forLocal.slice(-15), at: Date.now() };
-  const agree = (d) => {
-    // Con el modelo pequeño manda la regla sobre si reiniciar sirve de algo.
-    if (rule && d.engine === 'local') d.action = rule.action;
-    return { ...d, ...base, notes, at: Date.now() };
-  };
+// Sube al cambiar el criterio: las incidencias abiertas con uno anterior se vuelven a diagnosticar.
+export const DIAGNOSIS_VERSION = 2;
 
-  if (rawLines.length || rule) {
-    if (useApi) {
-      if (!config.medico.apiKey) notes.push('Falta MEDICO_API_KEY: se usó el modelo local.');
-      else if (!apiAllowed(usage)) notes.push('Tope diario de la API alcanzado: se usó el modelo local.');
-      else {
-        usage.calls++;
-        try {
-          return agree({ engine: 'api', model: config.medico.apiModel, ...(await askApi(userPrompt(incident, prepareLogs(rawLines, 30000), rule))) });
-        } catch (e) {
-          notes.push(`${e.message}: se usó el modelo local.`);
-        }
+const CLEAN_EXIT = /^Exited \((?:0|143)\)/;
+
+// De más a menos fiable: parada limpia → API (si está activada) → reglas → modelo local → «no lo sé».
+// El modelo local es pequeño y se inventa causas con aplomo: solo opina si no hay nada mejor, y siempre
+// con confianza baja.
+export async function diagnose(incident, rawLines, usage) {
+  const forLocal = prepareLogs(rawLines, 4500);
+  const notes = [];
+  const result = (d, evidence = null) => ({ ...d, evidence, tail: forLocal.slice(-15), notes, at: Date.now(), v: DIAGNOSIS_VERSION });
+
+  if (incident.kind === 'down' && CLEAN_EXIT.test(incident.dockerStatus) && !matchRule(forLocal.slice(-10))) {
+    return result({
+      engine: 'reglas',
+      cause: 'Se paró de forma ordenada, sin ningún error. Lo normal es que alguien lo parara o que terminara su tarea.',
+      fix: 'Si lo paraste tú, márcalo como parado a propósito. Si debería estar en marcha, reinícialo.',
+      action: 'reiniciar',
+      confidence: 'alta',
+    });
+  }
+
+  const rule = matchRule(prepareLogs(rawLines, 30000), incident.dockerStatus);
+  if (config.medico.engine === 'api' && (rawLines.length || rule)) {
+    if (!config.medico.apiKey) notes.push('Falta MEDICO_API_KEY: no se usó la API.');
+    else if (!apiAllowed(usage)) notes.push('Tope diario de la API alcanzado.');
+    else {
+      usage.calls++;
+      try {
+        return result({ engine: 'api', model: config.medico.apiModel, ...(await askApi(userPrompt(incident, prepareLogs(rawLines, 30000), rule))) }, rule?.evidence);
+      } catch (e) {
+        notes.push(`${e.message}: no se usó la API.`);
       }
     }
+  }
+
+  if (rule) return result({ engine: 'reglas', cause: rule.cause, fix: rule.fix, action: rule.action, confidence: 'media' }, rule.evidence);
+
+  if (rawLines.length) {
     try {
-      return agree({ engine: 'local', model: config.llm?.model, ...(await askLocal(userPrompt(incident, forLocal, rule))) });
+      const d = await askLocal(userPrompt(incident, forLocal, null));
+      notes.push('Es una suposición: compruébala en el log.');
+      return result({ engine: 'local', model: config.llm?.model, ...d, confidence: 'baja' });
     } catch (e) {
       notes.push(e.name === 'TimeoutError' ? 'El modelo local tardó demasiado.' : e.message);
     }
   }
-  if (rule) return { engine: 'reglas', cause: rule.cause, fix: rule.fix, action: rule.action, confidence: 'media', ...base, notes };
-  return {
+  return result({
     engine: 'reglas',
     cause: rawLines.length ? 'Los logs no dejan clara la causa.' : 'No hay logs recientes que expliquen el fallo.',
     fix: 'Mira el final del log del servicio. Si estaba parado por error, prueba a reiniciarlo.',
     action: incident.kind === 'down' ? 'reiniciar' : 'ninguna',
     confidence: 'baja',
-    ...base,
-    notes,
-  };
+  });
 }

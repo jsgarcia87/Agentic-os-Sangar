@@ -133,7 +133,9 @@ Tres agentes que viven en el servidor, con su OVNI. No dependen del Mac.
 - **Vigía** (sin IA): cada `VIGIA_MINUTOS` mira contenedores, almacenamientos y las API de Docker y
   Proxmox. Abre una incidencia si el fallo sigue en dos rondas seguidas.
 - **Médico**: lee los logs de cada incidencia nueva y propone causa y arreglo. Es de solo lectura.
-  Combina reglas para los fallos típicos con un modelo; si el modelo no responde, quedan las reglas.
+  Primero mira si fue una parada limpia, después la API (si está activada) y las reglas para fallos
+  típicos. El modelo local solo opina si nada de eso encaja, y siempre con confianza baja: es pequeño
+  y se inventa causas.
 - **Mecánico**: reinicia un servicio cuando lo pides (con `HOMEPORT_TOKEN`), comprueba que se mantiene
   en pie y se planta tras dos intentos. No hay reinicios automáticos.
 

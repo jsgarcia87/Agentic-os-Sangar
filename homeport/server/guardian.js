@@ -3,7 +3,7 @@ import { config } from './config.js';
 import { readJson, writeJson } from './store.js';
 import { dockerApi, getWorld } from './world.js';
 import { getMission, startMission } from './missions.js';
-import { diagnose } from './medico.js';
+import { DIAGNOSIS_VERSION, diagnose } from './medico.js';
 import { notifyTelegram } from './telegram.js';
 
 // Los tres agentes del servidor:
@@ -156,11 +156,11 @@ async function attend() {
   attending = true;
   try {
     // De uno en uno: el modelo local ocupa casi toda la CPU.
-    for (let i; (i = state.incidents.find((x) => x.status === 'open' && !x.diagnosis)); ) {
+    for (let i; (i = state.incidents.find((x) => x.status === 'open' && (!x.diagnosis || (x.containerId && x.diagnosis.v !== DIAGNOSIS_VERSION)))); ) {
       try {
         await examine(i);
       } catch (e) {
-        i.diagnosis = { engine: 'reglas', cause: 'No se pudo hacer el diagnóstico.', fix: 'Vuelve a intentarlo desde el panel.', action: 'ninguna', confidence: 'baja', notes: [e.message], tail: [], at: Date.now() };
+        i.diagnosis = { engine: 'reglas', cause: 'No se pudo hacer el diagnóstico.', fix: 'Vuelve a intentarlo desde el panel.', action: 'ninguna', confidence: 'baja', notes: [e.message], tail: [], at: Date.now(), v: DIAGNOSIS_VERSION };
       }
       if (i.status === 'open' && !state.ignored.includes(i.key) && !i.announced) announce(i);
       await persist();

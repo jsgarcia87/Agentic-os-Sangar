@@ -62,14 +62,24 @@ test('reglas', () => {
 
 test('por defecto usa el modelo local aunque haya clave de API', async () => {
   localReply = good;
-  const d = await diagnose(incident, ['DB_PASSWORD=hunter22', 'connection refused'], {});
+  const d = await diagnose(incident, ['DB_PASSWORD=hunter22', 'algo raro'], {});
   assert.equal(d.engine, 'local');
+  assert.equal(d.confidence, 'baja'); // aunque el modelo diga «alta»
   assert.equal(seen.api.length, 0);
   assert.ok(!seen.local.at(-1).includes('hunter22'));
 });
 
-test('si el modelo devuelve basura, quedan las reglas', async () => {
+test('una parada limpia no pregunta al modelo', async () => {
+  const before = seen.local.length;
+  const d = await diagnose({ ...incident, dockerStatus: 'Exited (0) 3 days ago' }, ['worker process 21 exited with code 0', 'exit'], {});
+  assert.equal(d.engine, 'reglas');
+  assert.match(d.cause, /ordenada/);
+  assert.equal(seen.local.length, before);
+});
+
+test('modelo con basura: no se rompe; las reglas mandan sobre el modelo local', async () => {
   localReply = 'no sé qué decir';
+  assert.match((await diagnose(incident, ['algo raro'], {})).cause, /no dejan clara/);
   const d = await diagnose(incident, ['no space left on device'], {});
   assert.equal(d.engine, 'reglas');
   assert.match(d.cause, /disco/);
