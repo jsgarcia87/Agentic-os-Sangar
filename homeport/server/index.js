@@ -8,6 +8,7 @@ import { getHistory, startHistory } from './history.js';
 import { backupPath, listBackups, storageInfo } from './projectBackups.js';
 import { chat, llmStatus } from './chat.js';
 import { listAgents, receiveAgents } from './agents.js';
+import { listIncidents, rediagnose, repair, setIgnored, startGuardian } from './guardian.js';
 import { createRoutine, deleteRoutine, listRoutines, runRoutineNow, startScheduler, updateRoutine } from './routines.js';
 
 const app = express();
@@ -73,6 +74,12 @@ app.post('/api/chat', async (req, res) => {
 app.get('/api/agents', wrap(async (req, res) => res.json(await listAgents())));
 app.post('/api/agents', wrap(async (req, res) => res.json(await receiveAgents(req.body))));
 
+// Incidencias: las abre el vigía, las explica el médico y las arregla el mecánico cuando lo pides.
+app.get('/api/incidents', wrap(async (req, res) => res.json(await listIncidents())));
+app.post('/api/incidents/ignore', guard, wrap(async (req, res) => res.json(await setIgnored(req.body?.key, Boolean(req.body?.ignored)))));
+app.post('/api/incidents/:id/diagnose', guard, wrap(async (req, res) => res.json(await rediagnose(req.params.id))));
+app.post('/api/incidents/:id/repair', guard, wrap(async (req, res) => res.json(await repair(req.params.id))));
+
 app.get('/api/routines', wrap(async (req, res) => res.json(await listRoutines())));
 app.post('/api/routines', guard, wrap(async (req, res) => res.status(201).json(await createRoutine(req.body))));
 app.patch('/api/routines/:id', guard, wrap(async (req, res) => res.json(await updateRoutine(req.params.id, req.body))));
@@ -85,6 +92,7 @@ if (existsSync(config.webDist)) {
 }
 
 startScheduler();
+startGuardian();
 startHistory();
 app.listen(config.port, () => {
   console.log(`Homeport en http://0.0.0.0:${config.port}${config.demo ? ' · MODO DEMO (datos de ejemplo)' : ''}`);

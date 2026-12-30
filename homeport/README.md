@@ -126,6 +126,29 @@ Agentic OS). Lo demás lo contesta un modelo local (llama.cpp con Qwen2.5 1.5B, 
 resumen del estado como contexto. Nada sale de la red. Sin el servicio `llm`, el chat sigue
 funcionando con datos.
 
+## Vigía, médico y mecánico
+
+Tres agentes que viven en el servidor, con su OVNI. No dependen del Mac.
+
+- **Vigía** (sin IA): cada `VIGIA_MINUTOS` mira contenedores, almacenamientos y las API de Docker y
+  Proxmox. Abre una incidencia si el fallo sigue en dos rondas seguidas.
+- **Médico**: lee los logs de cada incidencia nueva y propone causa y arreglo. Es de solo lectura.
+  Combina reglas para los fallos típicos con un modelo; si el modelo no responde, quedan las reglas.
+- **Mecánico**: reinicia un servicio cuando lo pides (con `HOMEPORT_TOKEN`), comprueba que se mantiene
+  en pie y se planta tras dos intentos. No hay reinicios automáticos.
+
+Un servicio parado queriendo se marca con «Está parado a propósito» y deja de vigilarse.
+
+**Motor del médico.** `MEDICO_MOTOR=local` (por defecto) usa el modelo del chat y nada sale de la red.
+Para la API de Claude: `MEDICO_MOTOR=api` y `MEDICO_API_KEY`. Tener la clave puesta no basta para que
+se envíe nada. Antes de que los lea cualquier modelo, los logs pasan por `redact.js`, que tapa
+contraseñas, tokens, correos e IP públicas por patrones: reduce el riesgo, no lo elimina.
+
+**Telegram.** Con `TELEGRAM_BOT_TOKEN` y `TELEGRAM_CHAT_ID` avisa al diagnosticar y al recuperarse.
+El mensaje lleva el diagnóstico, no los logs.
+
+Límite: si cae CT100 entero, el vigía cae con él. Para eso hace falta un vigilante en otra máquina.
+
 ## Etiquetas
 
 Homeport lee las etiquetas de Homepage, así que lo que ya tengas etiquetado se respeta.
@@ -139,7 +162,8 @@ Homeport lee las etiquetas de Homepage, así que lo que ya tengas etiquetado se 
 
 ## Qué guarda
 
-En el volumen `homeport-data`: `missions.json` (últimas 60 misiones) y `routines.json`.
+En el volumen `homeport-data`: `missions.json` (últimas 60 misiones), `routines.json` e
+`incidents.json` (incidencias y servicios sin vigilar).
 Las rutinas de ejemplo (patrulla horaria, búsqueda de errores a las 08:00 y copia del domingo)
 vienen apagadas; se encienden desde el panel. Si ya tienes una copia programada en Proxmox,
 no enciendas la del domingo: la de Proxmox ya se ve volar sola.

@@ -2,6 +2,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { config } from './config.js';
 import { readJson, writeJson } from './store.js';
+import { crew } from './guardian.js';
 
 // Agentes del Agentic OS (dev, taskoria, writer…) como OVNIs.
 // · Quiénes son: .claude/agents/*.md del repo del OS (montado en solo lectura).
@@ -103,5 +104,8 @@ export async function listAgents() {
       since: s.updatedAt ?? null,
     };
   });
-  return { agents, projects, connected: Boolean(state.receivedAt), receivedAt: state.receivedAt, demo: config.demo && !state.receivedAt };
+  // Los del servidor (vigía, médico, mecánico) van detrás: viven aquí y no dependen del Mac.
+  const own = crew();
+  const ids = new Set(own.map((a) => a.id));
+  return { agents: [...agents.filter((a) => !ids.has(a.id)), ...own], projects, connected: Boolean(state.receivedAt), receivedAt: state.receivedAt, demo: config.demo && !state.receivedAt };
 }

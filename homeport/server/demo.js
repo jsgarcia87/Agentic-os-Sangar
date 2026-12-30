@@ -87,6 +87,7 @@ export const demoDocker = {
   async restart(id) {
     const c = CONTAINERS[Number(id.replace('demo', ''))];
     restarting.set(c.name, Date.now() + 6000);
+    if (c.state === 'exited') Object.assign(c, { state: undefined, status: undefined, mem: 80, cpu: [1, 1, 20] });
     await new Promise((r) => setTimeout(r, 6000));
   },
 };

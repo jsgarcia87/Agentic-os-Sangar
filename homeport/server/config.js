@@ -46,6 +46,22 @@ export const config = {
 
   // Chat: modelo local con API compatible con OpenAI (llama.cpp server u Ollama). Vacío = solo respuestas de datos.
   llm: env.LLM_URL ? { url: env.LLM_URL.replace(/\/$/, ''), model: env.LLM_MODEL || 'qwen2.5-1.5b-instruct' } : null,
+
+  // Vigía: cada cuántos minutos mira (0 = apagado) y a partir de qué % avisa de un disco lleno.
+  vigia: { everyMin: Math.max(0, Number(env.VIGIA_MINUTOS ?? 2) || 0), diskPct: Number(env.VIGIA_DISCO || 90) },
+
+  // Médico: 'local' usa el modelo del chat; 'api' usa la API de Claude (los logs, ya limpios, salen de la red).
+  // Tener la clave puesta no basta: solo se envía algo fuera con MEDICO_MOTOR=api.
+  medico: {
+    engine: env.MEDICO_MOTOR === 'api' ? 'api' : 'local',
+    apiKey: env.MEDICO_API_KEY || null,
+    apiModel: env.MEDICO_API_MODELO || 'claude-haiku-5-5',
+    apiUrl: (env.MEDICO_API_URL || 'https://api.anthropic.com').replace(/\/$/, ''),
+    apiMaxPerDay: Number(env.MEDICO_API_MAX_DIA || 20),
+    localTimeoutMs: Number(env.MEDICO_LOCAL_SEGUNDOS || 300) * 1000,
+  },
+  telegram: env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID ? { token: env.TELEGRAM_BOT_TOKEN, chatId: env.TELEGRAM_CHAT_ID } : null,
+
   // Fichas de proyecto del Agentic OS (data/projects/*.md), para que el chat sepa en qué punto está cada uno.
   // Raíz del Agentic OS (montada en solo lectura): fichas en data/projects y agentes en .claude/agents.
   osDir: env.OS_DIR || join(root, '..'),

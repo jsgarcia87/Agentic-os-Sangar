@@ -168,7 +168,7 @@ function agentsAnswer(info) {
   if (!info.connected && !info.demo) lines.push('El Agentic OS de tu Mac aún no ha enviado el estado de los agentes; veo solo quiénes son.');
   if (working.length) {
     lines.push(`${working.length} ${working.length === 1 ? 'agente trabajando' : 'agentes trabajando'}:`);
-    for (const a of working) lines.push(`· ${a.id} en ${a.project ?? 'un proyecto sin nombre'} (${a.mode === 'work' ? 'editando' : 'revisando'}): ${a.task ?? 'sin descripción'}`);
+    for (const a of working) lines.push(`· ${a.id} ${a.project ? `en ${a.project}` : a.local ? 'en el servidor' : 'en un proyecto sin nombre'} (${a.mode === 'work' ? (a.local ? 'reparando' : 'editando') : 'revisando'}): ${a.task ?? 'sin descripción'}`);
   } else lines.push('Ningún agente trabajando ahora: están en el hangar.');
   const idle = info.agents.filter((a) => a.status !== 'working').map((a) => a.id);
   if (idle.length && working.length) lines.push(`En el hangar: ${idle.join(', ')}.`);
@@ -176,7 +176,7 @@ function agentsAnswer(info) {
 }
 
 const INTENTS = [
-  { id: 'agents', re: /(agente|ovni|nave|quien (esta|trabaja)|dev\b|writer)/ },
+  { id: 'agents', re: /(agente|ovni|nave|vigia|medico|mecanico|quien (esta|trabaja)|dev\b|writer)/ },
   { id: 'problems', re: /(caid|parad|problema|falla|fallo|roto|rota|enferm|alerta|unhealthy|no funciona|no va)/ },
   { id: 'backups', re: /(copia|backup|respaldo|salvaguard)/ },
   { id: 'resources', re: /(cpu|carga|nucleo|memoria|ram|recurso|rendimiento|consum)/ },

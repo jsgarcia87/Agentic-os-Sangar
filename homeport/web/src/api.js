@@ -53,6 +53,10 @@ export const api = {
   backups: () => call('GET', '/backups'),
   chatStatus: () => call('GET', '/chat/status'),
   agents: () => call('GET', '/agents'),
+  incidents: () => call('GET', '/incidents'),
+  diagnose: (id) => call('POST', `/incidents/${id}/diagnose`),
+  repair: (id) => call('POST', `/incidents/${id}/repair`),
+  ignore: (key, ignored) => call('POST', '/incidents/ignore', { key, ignored }),
 };
 
 // Descarga de una copia: lleva el código en la cabecera, así que se baja como blob y se guarda.

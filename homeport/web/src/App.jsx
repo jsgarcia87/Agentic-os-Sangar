@@ -17,6 +17,7 @@ import {
   RoutinesPanel,
   ChatPanel,
   AgentPanel,
+  IncidentsPanel,
   StationPanel,
   Confirm,
   TokenPrompt,
@@ -67,6 +68,7 @@ export default function App() {
   const [routines, setRoutines] = useState([]);
   const [backups, setBackups] = useState(null);
   const [agentsInfo, setAgentsInfo] = useState(null);
+  const [incidents, setIncidents] = useState(null);
   const [chatMessages, setChatMessages] = useState([]);
   const [selection, setSelection] = useState(null); // {kind:'city'|'port'|'vault'|'mission'|'routines', id, house?}
   const [focus, setFocus] = useState({ kind: 'overview' }); // a dónde mira la cámara
@@ -93,6 +95,8 @@ export default function App() {
   const refreshBackups = useCallback(() => api.backups().then(setBackups).catch(() => {}), []);
   const refreshAgents = useCallback(() => api.agents().then(setAgentsInfo).catch(() => {}), []);
 
+  const refreshIncidents = useCallback(() => api.incidents().then(setIncidents).catch(() => {}), []);
+
   useEffect(() => {
     api.meta().then(setMeta).catch(() => {});
     refreshWorld();
@@ -101,7 +105,9 @@ export default function App() {
     refreshRoutines();
     refreshBackups();
     refreshAgents();
+    refreshIncidents();
     const timers = [
+      setInterval(refreshIncidents, 4000),
       setInterval(refreshAgents, 4000),
       setInterval(refreshBackups, 15000),
       setInterval(refreshWorld, 5000),
@@ -111,7 +117,7 @@ export default function App() {
       setInterval(() => tick((x) => x + 1), 1000),
     ];
     return () => timers.forEach(clearInterval);
-  }, [refreshWorld, refreshHistory, refreshMissions, refreshRoutines, refreshBackups, refreshAgents]);
+  }, [refreshWorld, refreshHistory, refreshMissions, refreshRoutines, refreshBackups, refreshAgents, refreshIncidents]);
 
   // Al terminar una copia de proyecto, la lista de copias se actualiza enseguida.
   const runningSnapshots = missions.filter((m) => m.type === 'snapshot' && m.status === 'running').length;
@@ -232,6 +238,15 @@ export default function App() {
       run: () => launch('restart', target),
     });
 
+  const askRepair = (i) =>
+    setConfirm({
+      title: `Reiniciar ${i.house}`,
+      body: `${i.diagnosis && i.diagnosis.action !== 'reiniciar' ? 'El médico no cree que un reinicio lo arregle. ' : ''}El mecánico lo reiniciará y comprobará que se mantiene en pie.`,
+      action: 'Reiniciar',
+      tone: 'restart',
+      run: () => order(() => api.repair(i.id), () => (notify(`El mecánico va a por ${i.house}`), refreshIncidents())),
+    });
+
   const backupProject = (target) => launch('snapshot', target, { keep: routines.find((r) => r.type === 'snapshot' && r.target === target)?.params?.keep });
 
   // Programar la copia de un proyecto (o de todos con '*'): crea, cambia o apaga su rutina.
@@ -324,7 +339,17 @@ export default function App() {
       )}
       {selectedMission && <MissionPanel mission={selectedMission} onClose={() => setSelection(null)} onDownload={download} />}
       {selection?.kind === 'agent' && agents.find((a) => a.id === selection.id) && (
-        <AgentPanel agent={agents.find((a) => a.id === selection.id)} index={agents.findIndex((a) => a.id === selection.id)} info={agentsInfo} layout={layout} onClose={() => setSelection(null)} onGo={go} />
+        <AgentPanel agent={agents.find((a) => a.id === selection.id)} index={agents.findIndex((a) => a.id === selection.id)} info={agentsInfo} layout={layout} onClose={() => setSelection(null)} onGo={go} onIncidents={() => setSelection({ kind: 'incidents' })} />
+      )}
+      {selection?.kind === 'incidents' && (
+        <IncidentsPanel
+          info={incidents}
+          onClose={() => setSelection(null)}
+          onRepair={askRepair}
+          onDiagnose={(i) => order(() => api.diagnose(i.id), refreshIncidents)}
+          onIgnore={(key, ignored) => order(() => api.ignore(key, ignored), setIncidents)}
+          onGoCity={(id) => go({ kind: 'city', id })}
+        />
       )}
       {selection?.kind === 'station' && layout.stationMap[selection.id] && (
         <StationPanel station={layout.stationMap[selection.id]} agents={agents} onClose={() => setSelection(null)} onAgent={goAgent} />
@@ -350,6 +375,9 @@ export default function App() {
         onCopies={() => go({ kind: 'vault', id: 'vault' })}
         onChat={() => setSelection(selection?.kind === 'chat' ? null : { kind: 'chat' })}
         chatOpen={selection?.kind === 'chat'}
+        onIncidents={() => setSelection(selection?.kind === 'incidents' ? null : { kind: 'incidents' })}
+        incidentsOpen={selection?.kind === 'incidents'}
+        incidentCount={incidents?.incidents.filter((i) => i.status === 'open').length ?? 0}
         onSearch={(term, hours) => launch('search', searchScope, { term, hours })}
         onPatrol={() => launch('patrol', '*')}
         onRoutines={() => setSelection(selection?.kind === 'routines' ? null : { kind: 'routines' })}

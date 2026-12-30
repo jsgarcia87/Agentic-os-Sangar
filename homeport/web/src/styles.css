@@ -1785,3 +1785,61 @@ mark {
     font-size: var(--t-md);
   }
 }
+
+/* ── Incidencias ───────────────────────────────────────────────────────── */
+.incident {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.incident header {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.incident h4 {
+  margin: 0;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+.incident header > span:last-child {
+  margin-left: auto;
+  white-space: nowrap;
+  font-size: var(--t-xs);
+  color: var(--dim);
+}
+.incident p {
+  margin: 6px 0 0;
+}
+.incident dl {
+  margin: 10px 0 0;
+}
+.incident dt {
+  font-size: var(--t-sm);
+  color: var(--dim);
+}
+.incident dd {
+  margin: 0 0 10px;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.incident details {
+  margin-top: 8px;
+}
+.incident summary {
+  cursor: pointer;
+  font-size: var(--t-sm);
+}
+.incident .log {
+  margin-top: 8px;
+}
+.incident__fail {
+  color: var(--alarm);
+}
+.incident .drawer__actions {
+  padding-top: 12px;
+}
+.incident .order:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

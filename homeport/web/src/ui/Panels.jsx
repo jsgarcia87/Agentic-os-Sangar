@@ -132,7 +132,7 @@ export function Directory({ world, layout, history, focus, onGo, onOverview, age
 }
 
 // ── Torre de control (órdenes) ─────────────────────────────────────────────
-export function Dock({ cities, searchScope, setSearchScope, searchInput, onCopies, onSearch, onPatrol, onRoutines, routinesActive, routinesOpen, onChat, chatOpen }) {
+export function Dock({ cities, searchScope, setSearchScope, searchInput, onCopies, onSearch, onPatrol, onRoutines, routinesActive, routinesOpen, onChat, chatOpen, onIncidents, incidentsOpen, incidentCount }) {
   const [term, setTerm] = useState('');
   const [hours, setHours] = useState(24);
   const submit = (e) => {
@@ -147,6 +147,9 @@ export function Dock({ cities, searchScope, setSearchScope, searchInput, onCopie
           ✦
         </span>{' '}
         Preguntar
+      </button>
+      <button className="order" style={{ '--c': incidentCount ? v('alarm') : v('ok') }} onClick={onIncidents} aria-pressed={incidentsOpen}>
+        <Dot color={incidentCount ? v('alarm') : v('ok')} /> Incidencias <span className="count">{incidentCount}</span>
       </button>
       <button className="order" style={{ '--c': v('backup') }} onClick={onCopies}>
         <Dot color={v('backup')} /> Copias
@@ -657,7 +660,7 @@ export function MissionPanel({ mission, onClose, onDownload }) {
             <div>
               <dt>Salida</dt>
               <dd>
-                {clock(m.startedAt)} · {m.source?.startsWith('routine') ? 'rutina' : 'manual'}
+                {clock(m.startedAt)} · {m.source?.startsWith('routine') ? 'rutina' : m.source === 'mecanico' ? 'mecánico' : 'manual'}
               </dd>
             </div>
             <div>
@@ -843,7 +846,7 @@ export function RoutinesPanel({ routines, cities, vaultId, order, onChange, onCl
 }
 
 // ── Agentes ────────────────────────────────────────────────────────────────
-export function AgentPanel({ agent, index, info, layout, onClose, onGo }) {
+export function AgentPanel({ agent, index, info, layout, onClose, onGo, onIncidents }) {
   const now = serverNow();
   const color = agentColor(agent.id, index);
   const target = agentTarget(agent, layout);
@@ -854,7 +857,7 @@ export function AgentPanel({ agent, index, info, layout, onClose, onGo }) {
       <dl className="facts">
         <div>
           <dt>Estado</dt>
-          <dd>{working ? (agent.mode === 'work' ? 'Editando' : 'Revisando') : 'En el hangar'}</dd>
+          <dd>{working ? (agent.mode === 'work' ? (agent.local ? 'Reparando' : 'Editando') : 'Revisando') : 'En el hangar'}</dd>
         </div>
         <div>
           <dt>Proyecto</dt>
@@ -881,16 +884,147 @@ export function AgentPanel({ agent, index, info, layout, onClose, onGo }) {
           <dd>{agent.since ? relative(Date.parse(agent.since), now) : '—'}</dd>
         </div>
       </dl>
-      {working && (
+      {agent.local && (
+        <div className="drawer__actions">
+          <button className="order" onClick={onIncidents}>
+            Ver incidencias
+          </button>
+        </div>
+      )}
+      {working && !agent.local && (
         <p className="hint" style={{ marginTop: 14 }}>
           {agent.mode === 'work' ? 'Las partículas bajan por el haz: está escribiendo en el proyecto.' : 'Las partículas suben por el haz: está leyendo el proyecto.'}
           {target?.kind === 'station' ? ' El proyecto no vive en este servidor; flota como estación al fondo del mapa.' : ''}
         </p>
       )}
-      {info && !info.connected && !info.demo && (
+      {!agent.local && info && !info.connected && !info.demo && (
         <p className="notice" style={{ marginTop: 14 }}>
           El Agentic OS de tu Mac aún no envía el estado de los agentes. Añade <code>HOMEPORT_URL=http://192.168.0.79:3100</code> a su <code>.env</code> y los OVNIs
           volarán aquí cuando trabajen.
+        </p>
+      )}
+    </Drawer>
+  );
+}
+
+// ── Incidencias ────────────────────────────────────────────────────────────
+const ENGINE = { api: 'API de Claude', local: 'modelo local', reglas: 'reglas' };
+
+function Incident({ i, max, onRepair, onDiagnose, onIgnore, onGoCity }) {
+  const now = serverNow();
+  const d = i.diagnosis;
+  const tries = i.repairs?.length ?? 0;
+  const lastTry = i.repairs?.[tries - 1];
+  return (
+    <article className="incident">
+      <header>
+        <Dot color={v('alarm')} pulse={!d || i.repairing} />
+        <h4>{i.house}</h4>
+        {i.city && (
+          <button className="link" onClick={() => onGoCity(i.city)}>
+            {i.city}
+          </button>
+        )}
+        <span>{relative(i.openedAt, now)}</span>
+      </header>
+      <p>
+        {i.detail}
+        {i.relapses ? ` · ha recaído ${i.relapses} ${i.relapses === 1 ? 'vez' : 'veces'}` : ''}
+      </p>
+      {d ? (
+        <>
+          <dl>
+            <dt>Causa probable</dt>
+            <dd>{d.cause}</dd>
+            <dt>Arreglo propuesto</dt>
+            <dd>{d.fix}</dd>
+          </dl>
+          <p className="hint">
+            Confianza {d.confidence} · {ENGINE[d.engine]}
+            {d.notes?.length ? ` · ${d.notes.join(' ')}` : ''}
+          </p>
+          {d.tail?.length > 0 && (
+            <details>
+              <summary>Ver el final del log</summary>
+              <pre className="log">{d.tail.join('\n')}</pre>
+            </details>
+          )}
+        </>
+      ) : (
+        <p className="hint">El médico está leyendo los logs. Con el modelo local puede tardar unos minutos.</p>
+      )}
+      {lastTry && (
+        <p className={lastTry.ok === false ? 'incident__fail' : 'hint'}>
+          Intento {tries} de {max}: {lastTry.note}
+        </p>
+      )}
+      <div className="drawer__actions">
+        {i.containerId && tries < max && (
+          <button className="order" style={{ '--c': v('restart') }} disabled={i.repairing} onClick={() => onRepair(i)}>
+            <Dot color={v('restart')} /> {i.repairing ? 'Reiniciando…' : 'Reiniciar'}
+          </button>
+        )}
+        {i.containerId && d && (
+          <button className="order order--quiet" disabled={i.repairing} onClick={() => onDiagnose(i)}>
+            Diagnosticar otra vez
+          </button>
+        )}
+        <button className="order order--quiet" disabled={i.repairing} onClick={() => onIgnore(i.key, true)}>
+          {i.kind === 'down' ? 'Está parado a propósito' : 'No vigilar'}
+        </button>
+      </div>
+    </article>
+  );
+}
+
+export function IncidentsPanel({ info, onClose, onRepair, onDiagnose, onIgnore, onGoCity }) {
+  const now = serverNow();
+  const open = info?.incidents.filter((i) => i.status === 'open') ?? [];
+  const past = info?.incidents.filter((i) => i.status === 'resolved').slice(0, 12) ?? [];
+  return (
+    <Drawer eyebrow="Vigía · Médico · Mecánico" title="Incidencias" onClose={onClose} accent={open.length ? v('alarm') : v('ok')}>
+      <p className="drawer__lead">
+        {!info ? 'Cargando…' : !info.everyMin ? 'El vigía está apagado (VIGIA_MINUTOS=0).' : !info.lastCheck ? 'El vigía hará su primera ronda en unos segundos.' : open.length ? `${open.length} ${open.length === 1 ? 'servicio necesita' : 'servicios necesitan'} atención.` : 'Sin incidencias abiertas.'}
+      </p>
+      {open.map((i) => (
+        <Incident key={i.id} i={i} max={info.maxRepairs} onRepair={onRepair} onDiagnose={onDiagnose} onIgnore={onIgnore} onGoCity={onGoCity} />
+      ))}
+      {info?.ignored.length > 0 && (
+        <Section title="Sin vigilar">
+          <ul className="rows">
+            {info.ignored.map((k) => (
+              <li key={k}>
+                <Dot color={v('restart')} />
+                <span className="rows__name">{k}</span>
+                <span className="rows__meta">
+                  <button className="link" onClick={() => onIgnore(k, false)}>
+                    Volver a vigilar
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+      {past.length > 0 && (
+        <Section title="Resueltas">
+          <ul className="rows">
+            {past.map((i) => (
+              <li key={i.id}>
+                <Dot color={v('ok')} />
+                <span className="rows__name">
+                  {i.house} <small>{i.detail}</small>
+                </span>
+                <span className="rows__meta">{relative(i.resolvedAt, now)}</span>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+      {info && (
+        <p className="hint" style={{ marginTop: 18 }}>
+          Médico con {ENGINE[info.engine]} · Telegram {info.telegram ? 'activado' : 'sin configurar'}
+          {info.lastCheck ? ` · última ronda ${relative(info.lastCheck, now)}` : ''}
         </p>
       )}
     </Drawer>

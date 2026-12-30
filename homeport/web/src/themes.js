@@ -142,7 +142,7 @@ export const THEMES = {
 };
 
 // Color de cada agente (sus luces y su haz). Taskoria y writer toman el de su proyecto en el Agentic OS.
-const AGENT_COLORS = { dev: '#3FB6E8', taskoria: '#E05A33', writer: '#9D7BEA' };
+const AGENT_COLORS = { dev: '#3FB6E8', taskoria: '#E05A33', writer: '#9D7BEA', vigia: '#4FD1AE', medico: '#EC4899', mecanico: '#E8B355' };
 const EXTRA = ['#5DC657', '#E8B355', '#EC4899', '#4FD1AE'];
 export const agentColor = (id, i = 0) => AGENT_COLORS[id] ?? EXTRA[i % EXTRA.length];
 

@@ -261,7 +261,7 @@ function Ufo({ agent, index, total, layout, theme, selected, onSelect }) {
         <Html position={[0, 0.5, 0]} center zIndexRange={[30, 20]}>
           <button className={`ufotag${selected ? ' is-selected' : ''}${agent.status === 'working' ? ' is-working' : ''}`} style={{ '--c': color }} onClick={onSelect}>
             {agent.id}
-            {agent.status === 'working' && <small>{arrived ? (writing ? 'editando' : 'revisando') : 'en vuelo'}</small>}
+            {agent.status === 'working' && <small>{arrived ? (writing ? (agent.local ? 'reparando' : 'editando') : 'revisando') : 'en vuelo'}</small>}
           </button>
         </Html>
       </group>
